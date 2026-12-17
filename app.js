@@ -111,7 +111,7 @@
     $("recipeEmpty").querySelector("p").textContent=q?"Попробуй изменить поисковый запрос.":"Собери блюдо из продуктов своей базы. Мы автоматически рассчитаем его калорийность и БЖУ.";
     $("emptyAddRecipe").style.display=q?"none":"";
   }
-  async function render(){await renderProducts();await renderRecipes();}
+  async function render(){await renderProducts();await renderRecipes();await renderDiary();}
 
   function openProduct(product=null) {
     editingProduct=product; productMode="per100";
@@ -213,7 +213,124 @@
     $("deleteDetail").onclick=async()=>{if(confirm(`Удалить рецепт «${r.name}»?`)){await del("recipes",id);$("detailDialog").close();await render();toast("Рецепт удалён");}};
   }
 
-  document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{activeTab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("productsPanel").classList.toggle("hidden",activeTab!=="products");$("recipesPanel").classList.toggle("hidden",activeTab!=="recipes");}));
+
+  const MEALS=[{id:"breakfast",name:"Завтрак",emoji:"☀️"},{id:"lunch",name:"Обед",emoji:"🥗"},{id:"dinner",name:"Ужин",emoji:"🌙"},{id:"snack",name:"Перекусы",emoji:"🍓"}];
+  let selectedMeal="breakfast", foodSource="products", selectedFood=null;
+  const localDate=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
+  async function setting(key, fallback=null){const x=await get("settings",key);return x?x.value:fallback;}
+  async function saveSetting(key,value){await put("settings",{key,value});}
+  async function currentNutrition(entry){
+    if(entry.itemType==="product"){const p=await get("products",entry.itemId);return p?scaleNutrition(p.per100,entry.grams):null;}
+    const r=await get("recipes",entry.itemId);if(!r)return null;
+    const n=await recipeNutrition(r);return scaleNutrition(n.per100,entry.grams);
+  }
+  async function renderDiary(){
+    if(!$("diaryDate"))return;
+    const date=$("diaryDate").value||localDate(),targets=await setting("dailyTargets",{kcal:0,protein:0,fat:0,carbs:0});
+    $("targetKcalLabel").textContent=number(targets.kcal)>0?round(targets.kcal,0).toLocaleString("ru-RU"):"Не задано";
+    $("targetMacrosLabel").textContent=`Б ${round(targets.protein,1)} г　 Ж ${round(targets.fat,1)} г　 У ${round(targets.carbs,1)} г`;
+    const entries=(await all("diary")).filter(x=>x.date===date);
+    const enriched=[];
+    for(const entry of entries){const n=await currentNutrition(entry);if(n)enriched.push({entry,n});}
+    const total=sumNutrition(enriched.map(x=>x.n));
+    $("dayKcal").textContent=round(total.kcal,0).toLocaleString("ru-RU");
+    $("dayKcalTarget").textContent=`/ ${number(targets.kcal)>0?round(targets.kcal,0):"—"} ккал`;
+    const kcalPct=number(targets.kcal)>0?Math.min(100,total.kcal/targets.kcal*100):0;
+    $("dayKcalBar").style.width=`${kcalPct}%`;
+    $("dayRemaining").textContent=number(targets.kcal)>0?(targets.kcal-total.kcal>=0?`Осталось ${round(targets.kcal-total.kcal,0)} ккал`:`Превышение ${round(total.kcal-targets.kcal,0)} ккал`):"Укажи свою норму калорий";
+    $("dayMacroProgress").innerHTML=[["Белки",total.protein,targets.protein],["Жиры",total.fat,targets.fat],["Углеводы",total.carbs,targets.carbs]].map(([label,val,target])=>`<div class="macro-box"><small>${label}</small><b>${round(val,1)} / ${number(target)>0?round(target,1):"—"} г</b><div class="macro-mini"><i style="width:${number(target)>0?Math.min(100,val/target*100):0}%"></i></div></div>`).join("");
+    const mealHtml=[];
+    for(const meal of MEALS){
+      const rows=enriched.filter(x=>x.entry.meal===meal.id);
+      const n=sumNutrition(rows.map(x=>x.n));
+      const mt=await setting("mealTargets_"+meal.id,{kcal:0,protein:0,fat:0,carbs:0});
+      const pct=number(mt.kcal)>0?Math.min(100,n.kcal/mt.kcal*100):0;
+      const foods=[];
+      for(const row of rows){
+        const obj=row.entry.itemType==="product"?await get("products",row.entry.itemId):await get("recipes",row.entry.itemId);
+        foods.push(`<div class="meal-food-row"><span>${esc(obj?.name||"Удалённая запись")} · ${round(row.entry.grams,1)} г · ${round(row.n.kcal,1)} ккал</span><button data-remove-diary="${row.entry.id}" title="Удалить">×</button></div>`);
+      }
+      mealHtml.push(`<article class="meal-card"><div class="meal-top"><div class="meal-name"><span class="meal-emoji">${meal.emoji}</span><h3>${meal.name}</h3></div><div class="meal-consumed"><b>${round(n.kcal,0)}</b> / ${number(mt.kcal)>0?round(mt.kcal,0):"—"} ккал</div></div><div class="meal-targets">Б ${round(n.protein,1)} / ${number(mt.protein)>0?round(mt.protein,1):"—"} г　 Ж ${round(n.fat,1)} / ${number(mt.fat)>0?round(mt.fat,1):"—"} г　 У ${round(n.carbs,1)} / ${number(mt.carbs)>0?round(mt.carbs,1):"—"} г</div><div class="meal-progress"><i style="width:${pct}%"></i></div><div class="meal-foods">${foods.join("")||'<span class="hint">Пока ничего не добавлено</span>'}</div><div class="meal-bottom"><button class="text-btn edit-meal-targets" data-meal-target="${meal.id}">Настроить норму</button><button class="add-meal-btn" data-add-meal="${meal.id}">＋ Добавить еду</button></div></article>`);
+    }
+    $("mealList").innerHTML=mealHtml.join("");
+    const weights=(await all("weights")).sort((a,b)=>b.date.localeCompare(a.date));
+    $("weightLatest").textContent=weights.length?`Последняя запись: ${round(weights[0].kg,1)} кг · ${weights[0].date}`:"Пока нет записей";
+  }
+  function openTargets(){
+    setting("dailyTargets",{kcal:0,protein:0,fat:0,carbs:0}).then(t=>{
+      $("targetKcal").value=t.kcal||"";$("targetProtein").value=t.protein||"";$("targetFat").value=t.fat||"";$("targetCarbs").value=t.carbs||"";
+      $("targetsDialog").showModal();
+    });
+  }
+  $("editTargetsBtn").onclick=openTargets;
+  $("targetsForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const t={kcal:number($("targetKcal").value),protein:number($("targetProtein").value),fat:number($("targetFat").value),carbs:number($("targetCarbs").value)};
+    if(Object.values(t).some(v=>v<0)){toast("Значения не могут быть отрицательными.");return;}
+    await saveSetting("dailyTargets",t);$("targetsDialog").close();await renderDiary();toast("Суточные нормы сохранены");
+  });
+  let editingMealTarget="breakfast";
+  $("mealTargetsForm").addEventListener("submit",async e=>{
+    e.preventDefault();const t={kcal:number($("mealTargetKcal").value),protein:number($("mealTargetProtein").value),fat:number($("mealTargetFat").value),carbs:number($("mealTargetCarbs").value)};
+    await saveSetting("mealTargets_"+editingMealTarget,t);$("mealTargetsDialog").close();await renderDiary();toast("Норма приёма пищи сохранена");
+  });
+  async function openMealTargets(mealId){
+    editingMealTarget=mealId;const m=MEALS.find(x=>x.id===mealId),t=await setting("mealTargets_"+mealId,{kcal:0,protein:0,fat:0,carbs:0});
+    $("mealTargetsTitle").textContent=`Норма: ${m.name}`;$("mealTargetKcal").value=t.kcal||"";$("mealTargetProtein").value=t.protein||"";$("mealTargetFat").value=t.fat||"";$("mealTargetCarbs").value=t.carbs||"";
+    $("mealTargetsDialog").showModal();
+  }
+  async function renderFoodChoices(){
+    const q=$("foodSearch").value.trim().toLocaleLowerCase("ru"),items=foodSource==="products"?await all("products"):await all("recipes");
+    const filtered=items.filter(x=>x.name.toLocaleLowerCase("ru").includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
+    $("foodChoices").innerHTML=filtered.map(x=>`<button class="food-choice ${selectedFood?.id===x.id?"selected":""}" data-choice-id="${x.id}">${esc(x.name)}<small>${foodSource==="products"?"Продукт":"Рецепт"}</small></button>`).join("")||'<div class="food-choice-empty">Ничего не найдено. Сначала создай запись в соответствующем разделе.</div>';
+    updateFoodPreview();
+  }
+  async function updateFoodPreview(){
+    const box=$("foodNutritionPreview");if(!selectedFood){box.innerHTML="";$("foodSelected").textContent="Выбери продукт или рецепт";$("confirmAddFood").disabled=true;return;}
+    const grams=number($("foodGrams").value);
+    let per100;
+    if(foodSource==="products"){const p=await get("products",selectedFood.id);per100=p?.per100;}
+    else{const r=await get("recipes",selectedFood.id);per100=r?(await recipeNutrition(r)).per100:null;}
+    if(!per100){selectedFood=null;box.innerHTML="";$("confirmAddFood").disabled=true;return;}
+    const n=scaleNutrition(per100,grams);
+    $("foodSelected").textContent=selectedFood.name;
+    box.innerHTML=[["Ккал",n.kcal],["Белки",n.protein],["Жиры",n.fat],["Углеводы",n.carbs]].map(([k,v])=>`<div><small>${k}</small><b>${round(v,1)}${k==="Ккал"?"":" г"}</b></div>`).join("");
+    $("confirmAddFood").disabled=!(grams>0);
+  }
+  async function openAddFood(mealId){
+    selectedMeal=mealId;foodSource="products";selectedFood=null;$("foodSearch").value="";$("foodGrams").value=100;
+    document.querySelectorAll("[data-food-source]").forEach(b=>b.classList.toggle("selected",b.dataset.foodSource==="products"));
+    $("addFoodTitle").textContent=`Добавить в ${MEALS.find(x=>x.id===mealId).name.toLocaleLowerCase("ru")}`;
+    $("addFoodDialog").showModal();await renderFoodChoices();
+  }
+  document.querySelectorAll("[data-food-source]").forEach(b=>b.addEventListener("click",async()=>{
+    foodSource=b.dataset.foodSource;selectedFood=null;document.querySelectorAll("[data-food-source]").forEach(x=>x.classList.toggle("selected",x===b));await renderFoodChoices();
+  }));
+  $("foodSearch").addEventListener("input",renderFoodChoices);
+  $("foodGrams").addEventListener("input",updateFoodPreview);
+  $("foodChoices").addEventListener("click",async e=>{
+    const b=e.target.closest("[data-choice-id]");if(!b)return;
+    const id=b.dataset.choiceId,arr=foodSource==="products"?await all("products"):await all("recipes");
+    selectedFood=arr.find(x=>x.id===id)||null;await renderFoodChoices();
+  });
+  $("confirmAddFood").onclick=async()=>{
+    if(!selectedFood)return;const grams=number($("foodGrams").value);if(grams<=0){toast("Укажи количество в граммах.");return;}
+    const entry={id:uid(),date:$("diaryDate").value||localDate(),meal:selectedMeal,itemType:foodSource==="products"?"product":"recipe",itemId:selectedFood.id,grams,createdAt:new Date().toISOString()};
+    await put("diary",entry);$("addFoodDialog").close();await renderDiary();toast("Добавлено в дневник");
+  };
+  $("mealList").addEventListener("click",async e=>{
+    const add=e.target.closest("[data-add-meal]");if(add){openAddFood(add.dataset.addMeal);return;}
+    const target=e.target.closest("[data-meal-target]");if(target){openMealTargets(target.dataset.mealTarget);return;}
+    const rem=e.target.closest("[data-remove-diary]");if(rem){await del("diary",rem.dataset.removeDiary);await renderDiary();toast("Запись удалена");}
+  });
+  $("diaryDate").value=localDate();$("diaryDate").addEventListener("change",renderDiary);
+  $("saveWeightBtn").onclick=async()=>{
+    const kg=number($("weightInput").value);if(kg<=0||kg>500){toast("Введи корректный вес в килограммах.");return;}
+    const date=$("diaryDate").value||localDate(),weights=await all("weights"),existing=weights.find(x=>x.date===date);
+    await put("weights",{id:existing?.id||uid(),date,kg,updatedAt:new Date().toISOString()});$("weightInput").value="";await renderDiary();toast("Вес сохранён");
+  };
+
+  document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{activeTab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("diaryPanel").classList.toggle("hidden",activeTab!=="diary");$("productsPanel").classList.toggle("hidden",activeTab!=="products");$("recipesPanel").classList.toggle("hidden",activeTab!=="recipes");if(activeTab==="diary")renderDiary();}));
   $("addProductBtn").onclick=$("emptyAddProduct").onclick=()=>openProduct();
   $("addRecipeBtn").onclick=$("emptyAddRecipe").onclick=()=>openRecipe();
   $("addIngredientBtn").onclick=async()=>{if(!(await all("products")).length){toast("Сначала добавь продукты в свою базу.");return;}$("ingredientRows").append(ingredientRow());};
