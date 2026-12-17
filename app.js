@@ -402,18 +402,18 @@ function renderMeals(items) {
 
         ${hasTarget ? `
           <div class="meal-progress progress-track">
-            <div class="progress-fill"
-              style="width:${percent(total.kcal, target.kcal)}%"></div>
+            <i class="progress-fill"
+              style="width:${percent(total.kcal, target.kcal)}%"></i>
           </div>` : ''}
 
         <div class="meal-food">
           ${mealItems.map(item => `
-            <div class="list-item">
-              <div>
+            <div class="food-row">
+              <div class="food-row-info">
                 <strong>${escapeHTML(item.name)}</strong>
                 <small>${formatNumber(item.grams)} г · ${formatNumber(item.nutrition.kcal)} ккал</small>
               </div>
-              <button class="small-button delete-diary-item"
+              <button class="food-row-delete delete-diary-item"
                 data-id="${escapeHTML(item.id)}" type="button"
                 aria-label="Удалить запись">×</button>
             </div>
@@ -733,7 +733,6 @@ async function updateRecipePreview() {
     if (product) total = addNutrition(total, calculateNutrition(product.nutrition, grams));
   }
 
-  // Ignore stale async calculations if the user changed ingredients meanwhile.
   if (revision !== recipePreviewRevision) return;
   const cookedWeight = number($('inputCookedWeight')?.value);
   const per100 = cookedWeight > 0
@@ -1400,6 +1399,8 @@ function bindEvents() {
     renderDiary();
   });
 
+  $('copyPreviousDayBtn')?.addEventListener('click', copyPreviousDay);
+
   document.querySelectorAll('[data-page]').forEach(button => {
     button.addEventListener('click', () =>
       showPage(button.dataset.page)
@@ -1484,15 +1485,6 @@ function bindEvents() {
       if (dialog?.open) dialog.close();
     }
   });
-
-  const copyButton = document.createElement('button');
-  copyButton.type = 'button';
-  copyButton.className = 'secondary-button';
-  copyButton.textContent = 'Скопировать вчерашний рацион';
-  copyButton.addEventListener('click', copyPreviousDay);
-
-  const mealHeading = $('diaryPage')?.querySelector('.meals-section .section-heading');
-  if (mealHeading) mealHeading.appendChild(copyButton);
 
   document.querySelectorAll('dialog').forEach(dialog => {
     dialog.addEventListener('click', event => {
