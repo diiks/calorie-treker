@@ -3,34 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#dcecf7">
+  <meta name="theme-color" content="#101722">
   <title>CALORIE TRACKER</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="aurora"></div>
-  <header class="topbar glass">
-    <a class="brand" href="#" aria-label="CALORIE TRACKER">
-      <span class="brand-mark">✦</span>
-      <span><b>CALORIE</b><small>TRACKER</small></span>
-    </a>
-    <div class="top-actions">
-      <button class="icon-btn" id="backupBtn" title="Экспорт базы">⇧</button>
-      <button class="icon-btn" id="restoreBtn" title="Импорт базы">⇩</button>
-      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
-    </div>
-  </header>
+
 
   <main class="shell">
-    <section class="welcome">
-      <div>
-        <p class="eyebrow">ТВОЯ ЛИЧНАЯ БАЗА ПИТАНИЯ</p>
-        <h1>Всё под <span>твоим контролем.</span></h1>
-        <p class="subhead">Создавай продукты, собирай рецепты и сохраняй собственную библиотеку питания.</p>
-      </div>
-      <div class="orb" aria-hidden="true"><span>✧</span></div>
-    </section>
-
     <nav class="tabs glass" aria-label="Разделы">
       <button class="tab active" data-tab="diary"><span>▦</span> Дневник</button>
       <button class="tab" data-tab="products"><span>◈</span> Продукты <em id="productCount">0</em></button>
@@ -38,18 +19,17 @@
     </nav>
 
     <section id="diaryPanel" class="panel">
-      <div class="section-head">
-        <div><p class="eyebrow">ТВОЙ ДЕНЬ</p><h2>Дневник питания</h2></div>
+      <div class="diary-date-row">
         <input id="diaryDate" class="date-input" type="date" aria-label="Дата дневника">
       </div>
       <section class="targets-card glass">
-        <div class="targets-title"><div><p class="eyebrow">МОИ ЕЖЕДНЕВНЫЕ ЦЕЛИ</p><h3>Мои нормы</h3></div><button class="secondary-btn small-btn" id="editTargetsBtn">Изменить</button></div>
+        <div class="targets-title"><h3>Мои нормы</h3><button class="icon-btn edit-icon" id="editTargetsBtn" aria-label="Изменить нормы" title="Изменить нормы">✎</button></div>
         <div class="target-calories"><strong id="targetKcalLabel">—</strong><span>ккал в день</span></div>
         <div class="target-macros" id="targetMacrosLabel">Б — г　 Ж — г　 У — г</div>
       </section>
       <section class="weight-card glass">
-        <div><p class="eyebrow">МОЙ ПРОГРЕСС</p><h3>Вес</h3><small id="weightLatest">Пока нет записей</small></div>
-        <div class="weight-entry"><input id="weightInput" type="number" min="0.1" max="500" step="0.1" placeholder="кг"><button class="primary-btn" id="saveWeightBtn">Сохранить</button></div>
+        <div class="weight-info"><span class="weight-caption">ТЕКУЩИЙ ВЕС</span><div class="weight-value"><strong id="weightValue">—</strong><span>кг</span></div><small id="weightLatest">Добавь первую запись</small></div>
+        <button class="weight-add icon-btn" id="openWeightBtn" aria-label="Добавить вес" title="Добавить вес">＋</button>
       </section>
       <section class="daily-summary glass">
         <div class="summary-head"><div><p class="eyebrow">СЕГОДНЯ</p><h3>Съедено за день</h3></div><span class="summary-icon">✧</span></div>
@@ -89,7 +69,7 @@
       </div>
     </section>
 
-    <footer class="footer"><span class="status-dot"></span> Данные хранятся на этом устройстве <span class="footer-sep">•</span> Локальная база</footer>
+    <footer class="footer"><span class="status-dot"></span> Данные хранятся на этом устройстве <span class="footer-sep">•</span> <button class="footer-action" id="backupBtn" type="button">Экспорт</button><button class="footer-action" id="restoreBtn" type="button">Импорт</button><input type="file" id="restoreFile" accept="application/json,.json" hidden></footer>
   </main>
 
   <dialog id="productDialog" class="modal glass">
@@ -164,11 +144,20 @@
     <div class="modal-head"><div><p class="eyebrow">ДОБАВЛЕНИЕ В ДНЕВНИК</p><h2 id="addFoodTitle">Добавить еду</h2></div><button type="button" class="close-btn" data-close>×</button></div>
     <div class="segmented food-source-tabs"><button type="button" class="segment selected" data-food-source="products">Продукты</button><button type="button" class="segment" data-food-source="recipes">Рецепты</button></div>
     <label class="search glass"><span>⌕</span><input id="foodSearch" type="search" placeholder="Поиск..." autocomplete="off"></label>
+    <button type="button" class="quick-create-btn" id="quickCreateProduct">＋ Создать новый продукт</button>
     <div id="foodChoices" class="food-choices"></div>
     <div class="food-selected glass-inset" id="foodSelected">Выбери продукт или рецепт</div>
     <label class="field"><span>Количество, грамм</span><input id="foodGrams" type="number" min="0.01" step="any" value="100"></label>
     <div id="foodNutritionPreview" class="nutrition-preview"></div>
     <div class="modal-actions"><button type="button" class="secondary-btn" data-close>Отмена</button><button class="primary-btn" id="confirmAddFood" disabled>Добавить в дневник</button></div>
+  </dialog>
+
+  <dialog id="weightDialog" class="modal glass">
+    <form id="weightForm">
+      <div class="modal-head"><h2>Записать вес</h2><button type="button" class="close-btn" data-close>×</button></div>
+      <label class="field"><span>Вес, кг</span><input id="weightInput" type="number" min="0.1" max="500" step="0.1" placeholder="Например, 80" required></label>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close>Отмена</button><button class="primary-btn" type="submit">Сохранить</button></div>
+    </form>
   </dialog>
 
   <dialog id="detailDialog" class="modal glass compact-modal">
