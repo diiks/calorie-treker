@@ -1,389 +1,1504 @@
-/* CALORIE TRACKER — local-first foundation, IndexedDB schema v1 */
-(() => {
-  "use strict";
-  const DB_NAME = "calorie-tracker-db";
-  const DB_VERSION = 1;
-  let db;
-  let productMode = "per100";
-  let editingProduct = null;
-  let editingRecipe = null;
-  let activeTab = "diary";
-  let toastTimer;
+'use strict';
 
-  const $ = (id) => document.getElementById(id);
-  const number = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
-  const round = (v, d=1) => Number((number(v)).toFixed(d));
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+/* =========================================
+   CALORIE TRACKER
+   Local database: IndexedDB
+========================================= */
 
-  function openDB() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const d = req.result;
-        if (!d.objectStoreNames.contains("products")) {
-          const s = d.createObjectStore("products", {keyPath:"id"});
-          s.createIndex("name", "name", {unique:false});
-        }
-        if (!d.objectStoreNames.contains("recipes")) {
-          const s = d.createObjectStore("recipes", {keyPath:"id"});
-          s.createIndex("name", "name", {unique:false});
-        }
-        if (!d.objectStoreNames.contains("diary")) d.createObjectStore("diary", {keyPath:"id"});
-        if (!d.objectStoreNames.contains("weights")) d.createObjectStore("weights", {keyPath:"id"});
-        if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", {keyPath:"key"});
+const DB_NAME = 'calorieTrackerLocal';
+const DB_VERSION = 1;
+
+const STORES = {
+  products: 'products',
+  recipes: 'recipes',
+  diary: 'diary',
+  weights: 'weights',
+  settings: 'settings'
+};
+
+let db;
+let currentDate = dateKey(new Date());
+let selectedFoodType = 'product';
+let selectedFood = null;
+let editingProductId = null;
+let editingRecipeId = null;
+let recipeRows = [];
+let toastTimer = null;
+
+const MEALS = [
+  { id: 'breakfast', name: 'Завтрак' },
+  { id: 'lunch', name: 'Обед' },
+  { id: 'dinner', name: 'Ужин' },
+  { id: 'snack', name: 'Перекус' }
+];
+
+const DEFAULT_GOALS = {
+  kcal: 1700,
+  protein: 100,
+  fat: 60,
+  carbs: 180,
+  meals: {}
+};
+
+const $ = (id) => document.getElementById(id);
+
+function uid() {
+  return crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function dateKey(date) {
+  const d = new Date(date);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function todayLabel(key) {
+  return new Date(`${key}T12:00:00`).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function number(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function round(value, digits = 1) {
+  const p = 10 ** digits;
+  return Math.round(number(value) * p) / p;
+}
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+function formatNumber(value) {
+  return round(value, 1).toLocaleString('ru-RU', {
+    maximumFractionDigits: 1
+  });
+}
+
+function calculateNutrition(nutrition, grams) {
+  const factor = number(grams) / 100;
+  return {
+    kcal: round(number(nutrition.kcal) * factor),
+    protein: round(number(nutrition.protein) * factor),
+    fat: round(number(nutrition.fat) * factor),
+    carbs: round(number(nutrition.carbs) * factor)
+  };
+}
+
+function emptyNutrition() {
+  return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+}
+
+function addNutrition(a, b) {
+  return {
+    kcal: round(number(a.kcal) + number(b.kcal)),
+    protein: round(number(a.protein) + number(b.protein)),
+    fat: round(number(a.fat) + number(b.fat)),
+    carbs: round(number(a.carbs) + number(b.carbs))
+  };
+}
+
+function percent(value, goal) {
+  if (!number(goal)) return 0;
+  return Math.min(100, Math.max(0, number(value) / number(goal) * 100));
+}
+
+/* =========================================
+   INDEXED DB
+========================================= */
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      if (!database.objectStoreNames.contains(STORES.products)) {
+        const store = database.createObjectStore(STORES.products, {
+          keyPath: 'id'
+        });
+        store.createIndex('name', 'name', { unique: false });
+      }
+
+      if (!database.objectStoreNames.contains(STORES.recipes)) {
+        database.createObjectStore(STORES.recipes, {
+          keyPath: 'id'
+        });
+      }
+
+      if (!database.objectStoreNames.contains(STORES.diary)) {
+        const store = database.createObjectStore(STORES.diary, {
+          keyPath: 'id'
+        });
+        store.createIndex('date', 'date', { unique: false });
+      }
+
+      if (!database.objectStoreNames.contains(STORES.weights)) {
+        const store = database.createObjectStore(STORES.weights, {
+          keyPath: 'id'
+        });
+        store.createIndex('date', 'date', { unique: false });
+      }
+
+      if (!database.objectStoreNames.contains(STORES.settings)) {
+        database.createObjectStore(STORES.settings, {
+          keyPath: 'key'
+        });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function transaction(storeNames, mode = 'readonly') {
+  return db.transaction(storeNames, mode);
+}
+
+function getAll(storeName) {
+  return new Promise((resolve, reject) => {
+    const request = transaction([storeName])
+      .objectStore(storeName)
+      .getAll();
+
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function getOne(storeName, id) {
+  return new Promise((resolve, reject) => {
+    const request = transaction([storeName])
+      .objectStore(storeName)
+      .get(id);
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function put(storeName, value) {
+  return new Promise((resolve, reject) => {
+    const tx = transaction([storeName], 'readwrite');
+    tx.objectStore(storeName).put(value);
+    tx.oncomplete = () => resolve(value);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function remove(storeName, id) {
+  return new Promise((resolve, reject) => {
+    const tx = transaction([storeName], 'readwrite');
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getSetting(key, fallback = null) {
+  const item = await getOne(STORES.settings, key);
+  return item ? item.value : fallback;
+}
+
+async function saveSetting(key, value) {
+  return put(STORES.settings, { key, value });
+}
+
+/* =========================================
+   SETTINGS AND GOALS
+========================================= */
+
+let goals = structuredClone(DEFAULT_GOALS);
+
+async function loadGoals() {
+  goals = await getSetting('goals', structuredClone(DEFAULT_GOALS));
+
+  if (!goals.meals) goals.meals = {};
+
+  for (const meal of MEALS) {
+    if (!goals.meals[meal.id]) {
+      goals.meals[meal.id] = {
+        kcal: 0,
+        protein: 0,
+        fat: 0,
+        carbs: 0
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-  function store(name, mode="readonly") { return db.transaction(name, mode).objectStore(name); }
-  function all(name) {
-    return new Promise((resolve,reject) => { const r=store(name).getAll(); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
-  }
-  function get(name,id) {
-    return new Promise((resolve,reject) => { const r=store(name).get(id); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
-  }
-  function put(name,value) {
-    return new Promise((resolve,reject) => { const tx=db.transaction(name,"readwrite"); tx.objectStore(name).put(value); tx.oncomplete=()=>resolve(value); tx.onerror=()=>reject(tx.error); });
-  }
-  function del(name,id) {
-    return new Promise((resolve,reject) => { const tx=db.transaction(name,"readwrite"); tx.objectStore(name).delete(id); tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); });
-  }
-  function toast(message) {
-    const el=$("toast"); el.textContent=message; el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),2400);
-  }
-  function nutritionFromInput(values, mode, mass) {
-    const factor = mode === "actual" ? 100 / mass : 1;
-    return {kcal:round(values.kcal*factor,4), protein:round(values.protein*factor,4), fat:round(values.fat*factor,4), carbs:round(values.carbs*factor,4)};
-  }
-  function scaleNutrition(n, grams) {
-    const f=grams/100;
-    return {kcal:n.kcal*f,protein:n.protein*f,fat:n.fat*f,carbs:n.carbs*f};
-  }
-  function sumNutrition(items) {
-    return items.reduce((a,x)=>({kcal:a.kcal+x.kcal,protein:a.protein+x.protein,fat:a.fat+x.fat,carbs:a.carbs+x.carbs}),{kcal:0,protein:0,fat:0,carbs:0});
-  }
-  async function recipeNutrition(recipe) {
-    const products=await all("products");
-    const byId=new Map(products.map(p=>[p.id,p]));
-    let totals={kcal:0,protein:0,fat:0,carbs:0}, ingredientWeight=0;
-    for(const ing of recipe.ingredients||[]) {
-      const p=byId.get(ing.productId); if(!p) continue;
-      const n=scaleNutrition(p.per100,number(ing.grams));
-      totals.kcal+=n.kcal; totals.protein+=n.protein; totals.fat+=n.fat; totals.carbs+=n.carbs;
-      ingredientWeight+=number(ing.grams);
     }
-    const finalWeight=number(recipe.cookedWeight)>0?number(recipe.cookedWeight):ingredientWeight;
-    const per100=finalWeight>0?{kcal:totals.kcal*100/finalWeight,protein:totals.protein*100/finalWeight,fat:totals.fat*100/finalWeight,carbs:totals.carbs*100/finalWeight}:{kcal:0,protein:0,fat:0,carbs:0};
-    return {totals,ingredientWeight,finalWeight,per100};
-  }
-  function macrosMarkup(n) {
-    return `<div class="detail-macros"><div><small>Ккал</small><b>${round(n.kcal,1)}</b></div><div><small>Белки</small><b>${round(n.protein,1)} г</b></div><div><small>Жиры</small><b>${round(n.fat,1)} г</b></div><div><small>Углеводы</small><b>${round(n.carbs,1)} г</b></div></div>`;
   }
 
-  async function renderProducts() {
-    const list=$("productList"), q=$("productSearch").value.trim().toLocaleLowerCase("ru");
-    const products=(await all("products")).sort((a,b)=>a.name.localeCompare(b.name,"ru")).filter(p=>p.name.toLocaleLowerCase("ru").includes(q));
-    $("productCount").textContent=(await all("products")).length;
-    list.innerHTML=products.map(p=>`<article class="food-card" data-product="${p.id}">
-      <div class="food-icon">◈</div><div class="food-info"><b>${esc(p.name)}</b><small>Б ${round(p.per100.protein,1)} · Ж ${round(p.per100.fat,1)} · У ${round(p.per100.carbs,1)} г / 100 г</small></div>
-      <div class="food-kcal"><b>${round(p.per100.kcal,1)}</b><small>ккал / 100 г</small></div>
-      <button class="star ${p.favorite?"on":""}" data-favorite-product="${p.id}" title="Избранное">★</button></article>`).join("");
-    $("productEmpty").classList.toggle("show",products.length===0);
-    $("productEmpty").querySelector("h3").textContent=q?"Ничего не найдено":"Твоя база начинается здесь";
-    $("productEmpty").querySelector("p").textContent=q?"Попробуй изменить поисковый запрос.":"Добавь первый продукт — укажи калории и БЖУ, и он останется в твоей библиотеке.";
-    $("emptyAddProduct").style.display=q?"none":"";
-  }
-  async function renderRecipes() {
-    const list=$("recipeList"), q=$("recipeSearch").value.trim().toLocaleLowerCase("ru");
-    const recipes=(await all("recipes")).sort((a,b)=>a.name.localeCompare(b.name,"ru")).filter(r=>r.name.toLocaleLowerCase("ru").includes(q));
-    $("recipeCount").textContent=(await all("recipes")).length;
-    const rows=[];
-    for(const r of recipes){const n=await recipeNutrition(r);rows.push(`<article class="food-card" data-recipe="${r.id}">
-      <div class="food-icon">♨</div><div class="food-info"><b>${esc(r.name)}</b><small>${(r.ingredients||[]).length} ингредиентов · Б ${round(n.per100.protein,1)} · Ж ${round(n.per100.fat,1)} · У ${round(n.per100.carbs,1)} г / 100 г</small></div>
-      <div class="food-kcal"><b>${round(n.per100.kcal,1)}</b><small>ккал / 100 г</small></div>
-      <button class="star ${r.favorite?"on":""}" data-favorite-recipe="${r.id}" title="Избранное">★</button></article>`);}
-    list.innerHTML=rows.join("");
-    $("recipeEmpty").classList.toggle("show",recipes.length===0);
-    $("recipeEmpty").querySelector("h3").textContent=q?"Ничего не найдено":"Пока нет рецептов";
-    $("recipeEmpty").querySelector("p").textContent=q?"Попробуй изменить поисковый запрос.":"Собери блюдо из продуктов своей базы. Мы автоматически рассчитаем его калорийность и БЖУ.";
-    $("emptyAddRecipe").style.display=q?"none":"";
-  }
-  async function render(){await renderProducts();await renderRecipes();await renderDiary();}
+  updateGoalsUI();
+}
 
-  function openProduct(product=null) {
-    editingProduct=product; productMode="per100";
-    $("productForm").reset(); $("productId").value=product?.id||"";
-    $("productDialogTitle").textContent=product?"Изменить продукт":"Новый продукт";
-    $("productName").value=product?.name||"";
-    $("productKcal").value=product?product.per100.kcal:"";
-    $("productProtein").value=product?product.per100.protein:"";
-    $("productFat").value=product?product.per100.fat:"";
-    $("productCarbs").value=product?product.per100.carbs:"";
-    $("actualMass").value=100; setProductMode("per100");
-    $("productDialog").showModal();
+async function saveGoals() {
+  await saveSetting('goals', goals);
+  updateGoalsUI();
+  renderDiary();
+  showToast('Нормы сохранены');
+}
+
+function updateGoalsUI() {
+  setText('dailyGoalKcal', formatNumber(goals.kcal));
+  setText('dailyGoalProtein', formatNumber(goals.protein));
+  setText('dailyGoalFat', formatNumber(goals.fat));
+  setText('dailyGoalCarbs', formatNumber(goals.carbs));
+
+  setValue('inputGoalKcal', goals.kcal);
+  setValue('inputGoalProtein', goals.protein);
+  setValue('inputGoalFat', goals.fat);
+  setValue('inputGoalCarbs', goals.carbs);
+}
+
+function setText(id, value) {
+  const element = $(id);
+  if (element) element.textContent = value;
+}
+
+function setValue(id, value) {
+  const element = $(id);
+  if (element) element.value = value ?? '';
+}
+
+function openDialog(id) {
+  const dialog = $(id);
+  if (!dialog) return;
+
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
   }
-  function setProductMode(mode) {
-    productMode=mode;
-    document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("selected",b.dataset.mode===mode));
-    $("actualMassWrap").classList.toggle("hidden",mode!=="actual");
+}
+
+function closeDialog(id) {
+  const dialog = $(id);
+  if (!dialog) return;
+
+  if (typeof dialog.close === 'function') {
+    dialog.close();
+  } else {
+    dialog.removeAttribute('open');
   }
-  $("productForm").addEventListener("submit",async e=>{
-    e.preventDefault();
-    const name=$("productName").value.trim();
-    const vals={kcal:number($("productKcal").value),protein:number($("productProtein").value),fat:number($("productFat").value),carbs:number($("productCarbs").value)};
-    const mass=productMode==="actual"?number($("actualMass").value):100;
-    if(!name||Object.values(vals).some(v=>v<0)||mass<=0){toast("Проверь название, показатели и массу.");return;}
-    const normalized=nutritionFromInput(vals,productMode,mass);
-    const macroMass=normalized.protein+normalized.fat+normalized.carbs;
-    const expectedKcal=normalized.protein*4+normalized.fat*9+normalized.carbs*4;
-    const energyGap=Math.abs(normalized.kcal-expectedKcal);
-    if(macroMass>100.5 && !confirm(`Проверь значения: сумма БЖУ составляет ${round(macroMass,1)} г на 100 г продукта. Это возможно только при ошибке ввода. Всё равно сохранить?`))return;
-    if(expectedKcal>20 && energyGap>Math.max(35,expectedKcal*0.35) && !confirm(`Калории не очень согласуются с БЖУ. По указанным БЖУ получается примерно ${round(expectedKcal,0)} ккал, а введено ${round(normalized.kcal,0)} ккал. Всё равно сохранить?`))return;
-    const old=editingProduct;
-    const product={id:old?.id||uid(),name,per100:normalized,favorite:old?.favorite||false,createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
-    try { await put("products",product); } catch(err) { console.error(err); toast("Не удалось сохранить продукт. Проверь свободное место в браузере."); return; }
-    $("productDialog").close(); await render();
-    if(creatingProductFromFood){
-      creatingProductFromFood=false;foodSource="products";selectedFood=product;
-      document.querySelectorAll("[data-food-source]").forEach(b=>b.classList.toggle("selected",b.dataset.foodSource==="products"));
-      await renderFoodChoices();$("foodSearch").value=product.name;await renderFoodChoices();
-      toast("Продукт создан — укажи граммы");
-    } else toast("Продукт сохранён");
+}
+
+/* =========================================
+   TOAST
+========================================= */
+
+function showToast(message) {
+  const element = $('toast');
+  if (!element) return;
+
+  element.textContent = message;
+  element.classList.add('visible');
+
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    element.classList.remove('visible');
+  }, 2500);
+}
+
+/* =========================================
+   DIARY
+========================================= */
+
+function diaryForDate(date = currentDate) {
+  return getAll(STORES.diary).then(items =>
+    items.filter(item => item.date === date)
+  );
+}
+
+async function getDailyTotals(date = currentDate) {
+  const items = await diaryForDate(date);
+  let total = emptyNutrition();
+
+  for (const item of items) {
+    total = addNutrition(total, item.nutrition);
+  }
+
+  return total;
+}
+
+async function renderDiary() {
+  setText('diaryDate', todayLabel(currentDate));
+
+  const items = await diaryForDate();
+  const total = await getDailyTotals();
+
+  setText('eatenKcal', formatNumber(total.kcal));
+  setText('goalKcal', formatNumber(goals.kcal));
+  setText('remainingKcal', formatNumber(goals.kcal - total.kcal));
+
+  setText('eatenProtein', formatNumber(total.protein));
+  setText('eatenFat', formatNumber(total.fat));
+  setText('eatenCarbs', formatNumber(total.carbs));
+
+  updateProgress('dailyProgress', total.kcal, goals.kcal);
+  updateProgress('proteinProgress', total.protein, goals.protein);
+  updateProgress('fatProgress', total.fat, goals.fat);
+  updateProgress('carbsProgress', total.carbs, goals.carbs);
+
+  renderMeals(items);
+}
+
+function updateProgress(id, value, target) {
+  const element = $(id);
+  if (!element) return;
+
+  element.style.width = `${percent(value, target)}%`;
+}
+
+function renderMeals(items) {
+  const container = $('mealContainer');
+  if (!container) return;
+
+  container.innerHTML = MEALS.map(meal => {
+    const mealItems = items.filter(item => item.meal === meal.id);
+    const total = mealItems.reduce(
+      (sum, item) => addNutrition(sum, item.nutrition),
+      emptyNutrition()
+    );
+
+    const target = goals.meals[meal.id] || {};
+    const hasTarget = number(target.kcal) > 0;
+
+    return `
+      <section class="meal-card card" data-meal="${meal.id}">
+        <div class="meal-title">
+          <div>
+            <h3>${meal.name}</h3>
+            <div class="meal-kcal">
+              ${formatNumber(total.kcal)} ккал
+              ${hasTarget
+                ? `/ ${formatNumber(target.kcal)} ккал`
+                : '· Норма не задана'}
+            </div>
+          </div>
+          <button class="small-button meal-goal-button"
+            data-meal-goal="${meal.id}" type="button">Норма</button>
+        </div>
+
+        ${hasTarget ? `
+          <div class="meal-progress progress-track">
+            <div class="progress-fill"
+              style="width:${percent(total.kcal, target.kcal)}%"></div>
+          </div>` : ''}
+
+        <div class="meal-food">
+          ${mealItems.map(item => `
+            <div class="list-item">
+              <div>
+                <strong>${escapeHTML(item.name)}</strong>
+                <small>${formatNumber(item.grams)} г · ${formatNumber(item.nutrition.kcal)} ккал</small>
+              </div>
+              <button class="small-button delete-diary-item"
+                data-id="${escapeHTML(item.id)}" type="button"
+                aria-label="Удалить запись">×</button>
+            </div>
+          `).join('')}
+        </div>
+
+        <button class="meal-add primary-button"
+          data-add-meal="${meal.id}" type="button">
+          + Добавить продукт
+        </button>
+      </section>
+    `;
+  }).join('');
+}
+
+async function addDiaryEntry(food, grams, meal) {
+  const nutrition = calculateNutrition(food.nutrition, grams);
+
+  const entry = {
+    id: uid(),
+    date: currentDate,
+    meal,
+    source: food.source,
+    sourceId: food.id,
+    name: food.name,
+    grams: number(grams),
+    nutrition: { ...nutrition },
+    createdAt: new Date().toISOString()
+  };
+
+  await put(STORES.diary, entry);
+
+  const recent = await getSetting('recentFoods', []);
+  const updated = [
+    { source: food.source, id: food.id, name: food.name },
+    ...recent.filter(item =>
+      !(item.source === food.source && item.id === food.id)
+    )
+  ].slice(0, 15);
+
+  await saveSetting('recentFoods', updated);
+  await renderDiary();
+  await renderHistory();
+
+  showToast('Добавлено в дневник');
+}
+
+async function deleteDiaryEntry(id) {
+  if (!confirm('Удалить эту запись из дневника?')) return;
+
+  await remove(STORES.diary, id);
+  await renderDiary();
+  await renderHistory();
+  showToast('Запись удалена');
+}
+
+/* =========================================
+   MEAL GOALS
+========================================= */
+
+function showMealGoalDialog(mealId) {
+  const meal = MEALS.find(item => item.id === mealId);
+  if (!meal) return;
+
+  const old = goals.meals[mealId] || {};
+
+  let dialog = $('mealGoalDialog');
+
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'mealGoalDialog';
+    dialog.className = 'modal';
+    document.body.appendChild(dialog);
+  }
+
+  dialog.innerHTML = `
+    <form id="mealGoalForm" class="modal-content">
+      <div class="modal-heading">
+        <h2>Норма: ${meal.name}</h2>
+        <button type="button" class="close-button"
+          data-close-meal-goal aria-label="Закрыть"></button>
+      </div>
+
+      <label>Калории, ккал
+        <input name="kcal" type="number" min="0" step="1"
+          value="${number(old.kcal)}">
+      </label>
+      <label>Белки, г
+        <input name="protein" type="number" min="0" step="0.1"
+          value="${number(old.protein)}">
+      </label>
+      <label>Жиры, г
+        <input name="fat" type="number" min="0" step="0.1"
+          value="${number(old.fat)}">
+      </label>
+      <label>Углеводы, г
+        <input name="carbs" type="number" min="0" step="0.1"
+          value="${number(old.carbs)}">
+      </label>
+
+      <button class="primary-button" type="submit">Сохранить</button>
+    </form>
+  `;
+
+  openDialog('mealGoalDialog');
+
+  $('mealGoalForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+
+    goals.meals[mealId] = {
+      kcal: number(data.get('kcal')),
+      protein: number(data.get('protein')),
+      fat: number(data.get('fat')),
+      carbs: number(data.get('carbs'))
+    };
+
+    await saveGoals();
+    closeDialog('mealGoalDialog');
+  });
+}
+
+/* =========================================
+   PRODUCTS
+========================================= */
+
+async function renderProducts() {
+  const container = $('productsList');
+  if (!container) return;
+
+  const query = ($('productSearch')?.value || '').trim().toLowerCase();
+  const products = await getAll(STORES.products);
+
+  const filtered = products
+    .filter(item => item.name.toLowerCase().includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+
+  $('productsEmpty')?.classList.toggle('hidden', filtered.length > 0);
+
+  container.innerHTML = filtered.map(product => `
+    <article class="list-item">
+      <div>
+        <strong>${escapeHTML(product.name)}</strong>
+        <small>
+          ${formatNumber(product.nutrition.kcal)} ккал ·
+          Б ${formatNumber(product.nutrition.protein)} ·
+          Ж ${formatNumber(product.nutrition.fat)} ·
+          У ${formatNumber(product.nutrition.carbs)}
+          на 100 г
+        </small>
+      </div>
+      <div class="item-actions">
+        <button class="small-button favourite-button"
+          data-favourite-product="${product.id}" type="button">
+          ${product.favorite ? '★' : '☆'}
+        </button>
+        <button class="small-button edit-product"
+          data-edit-product="${product.id}" type="button">Изменить</button>
+        <button class="small-button add-product"
+          data-pick-product="${product.id}" type="button">+</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+async function saveProductFromForm(event) {
+  event.preventDefault();
+
+  const product = {
+    id: editingProductId || uid(),
+    name: $('inputProductName').value.trim(),
+    nutrition: {
+      kcal: number($('inputProductKcal').value),
+      protein: number($('inputProductProtein').value),
+      fat: number($('inputProductFat').value),
+      carbs: number($('inputProductCarbs').value)
+    },
+    favorite: false,
+    updatedAt: new Date().toISOString()
+  };
+
+  if (!product.name) {
+    showToast('Введи название продукта');
+    return;
+  }
+
+  if (editingProductId) {
+    const old = await getOne(STORES.products, editingProductId);
+    product.favorite = old?.favorite || false;
+  }
+
+  await put(STORES.products, product);
+
+  editingProductId = null;
+  $('productForm').reset();
+  closeDialog('productDialog');
+
+  await renderProducts();
+  await renderFoodPicker();
+  showToast('Продукт сохранён');
+}
+
+async function editProduct(id) {
+  const product = await getOne(STORES.products, id);
+  if (!product) return;
+
+  editingProductId = id;
+  setValue('inputProductName', product.name);
+  setValue('inputProductKcal', product.nutrition.kcal);
+  setValue('inputProductProtein', product.nutrition.protein);
+  setValue('inputProductFat', product.nutrition.fat);
+  setValue('inputProductCarbs', product.nutrition.carbs);
+
+  openDialog('productDialog');
+}
+
+async function toggleFavorite(id) {
+  const product = await getOne(STORES.products, id);
+  if (!product) return;
+
+  product.favorite = !product.favorite;
+  await put(STORES.products, product);
+  await renderProducts();
+  await renderFoodPicker();
+}
+
+async function deleteProduct(id) {
+  if (!confirm('Удалить продукт из базы? Уже добавленные записи дневника останутся без изменений.')) return;
+
+  await remove(STORES.products, id);
+  await renderProducts();
+  await renderFoodPicker();
+  showToast('Продукт удалён');
+}
+
+/* =========================================
+   RECIPES
+========================================= */
+
+async function renderRecipes() {
+  const container = $('recipesList');
+  if (!container) return;
+
+  const query = ($('recipeSearch')?.value || '').trim().toLowerCase();
+  const recipes = await getAll(STORES.recipes);
+
+  const filtered = recipes
+    .filter(item => item.name.toLowerCase().includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+
+  $('recipesEmpty')?.classList.toggle('hidden', filtered.length > 0);
+
+  container.innerHTML = filtered.map(recipe => `
+    <article class="list-item">
+      <div>
+        <strong>${escapeHTML(recipe.name)}</strong>
+        <small>
+          ${formatNumber(recipe.nutritionPer100.kcal)} ккал
+          на 100 г · Готовый вес: ${formatNumber(recipe.cookedWeight)} г
+        </small>
+      </div>
+      <div class="item-actions">
+        <button class="small-button edit-recipe"
+          data-edit-recipe="${recipe.id}" type="button">Изменить</button>
+        <button class="small-button add-recipe"
+          data-pick-recipe="${recipe.id}" type="button">+</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function createIngredientRow(productId = '', grams = '') {
+  const row = document.createElement('div');
+  row.className = 'recipe-ingredient-row';
+
+  row.innerHTML = `
+    <select class="ingredient-product" aria-label="Продукт">
+      <option value="">Выбери продукт</option>
+    </select>
+    <input class="ingredient-grams" type="number"
+      min="0.1" step="0.1" placeholder="Граммы"
+      value="${grams}">
+    <button class="small-button remove-ingredient"
+      type="button" aria-label="Удалить ингредиент">×</button>
+  `;
+
+  const select = row.querySelector('select');
+  getAll(STORES.products).then(products => {
+    select.innerHTML = '<option value="">Выбери продукт</option>' +
+      products.map(product => `
+        <option value="${product.id}">
+          ${escapeHTML(product.name)}
+        </option>
+      `).join('');
+
+    select.value = productId;
   });
 
-  function ingredientRow(selectedId="",grams=100) {
-    const row=document.createElement("div");row.className="ingredient-row";
-    row.innerHTML=`<select aria-label="Продукт"><option value="">Выбери продукт</option></select><input type="number" min="0.01" step="any" value="${grams}" aria-label="Граммы"><button type="button" class="remove-ingredient" title="Удалить ингредиент">×</button>`;
-    const select=row.querySelector("select");
-    all("products").then(products=>{
-      products.sort((a,b)=>a.name.localeCompare(b.name,"ru")).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;select.append(o);});
-      select.value=selectedId;
+  row.addEventListener('change', updateRecipePreview);
+  row.addEventListener('input', updateRecipePreview);
+
+  row.querySelector('.remove-ingredient')
+    .addEventListener('click', () => {
+      row.remove();
       updateRecipePreview();
     });
-    row.querySelectorAll("select,input").forEach(el=>el.addEventListener("input",updateRecipePreview));
-    row.querySelector(".remove-ingredient").addEventListener("click",()=>{row.remove();updateRecipePreview();});
-    return row;
+
+  $('recipeIngredients').appendChild(row);
+}
+
+async function updateRecipePreview() {
+  const rows = [...document.querySelectorAll('.recipe-ingredient-row')];
+  let total = emptyNutrition();
+
+  for (const row of rows) {
+    const productId = row.querySelector('.ingredient-product').value;
+    const grams = number(row.querySelector('.ingredient-grams').value);
+    if (!productId || !grams) continue;
+
+    const product = await getOne(STORES.products, productId);
+    if (!product) continue;
+
+    total = addNutrition(
+      total,
+      calculateNutrition(product.nutrition, grams)
+    );
   }
-  async function updateRecipePreview() {
-    const products=await all("products"),byId=new Map(products.map(p=>[p.id,p]));
-    let total={kcal:0,protein:0,fat:0,carbs:0},weight=0;
-    document.querySelectorAll(".ingredient-row").forEach(row=>{
-      const p=byId.get(row.querySelector("select").value),g=number(row.querySelector("input").value);
-      if(!p||g<=0)return;const n=scaleNutrition(p.per100,g);
-      total.kcal+=n.kcal;total.protein+=n.protein;total.fat+=n.fat;total.carbs+=n.carbs;weight+=g;
+
+  const cookedWeight = number($('inputCookedWeight')?.value);
+  const per100 = cookedWeight > 0
+    ? calculateNutrition(total, 100 / cookedWeight * 100)
+    : emptyNutrition();
+
+  const preview = $('recipePreview');
+  if (!preview) return;
+
+  preview.innerHTML = `
+    <strong>Сумма ингредиентов</strong>
+    <p>
+      ${formatNumber(total.kcal)} ккал ·
+      Б ${formatNumber(total.protein)} г ·
+      Ж ${formatNumber(total.fat)} г ·
+      У ${formatNumber(total.carbs)} г
+    </p>
+    <strong>На 100 г готового блюда</strong>
+    <p>
+      ${cookedWeight > 0
+        ? `${formatNumber(total.kcal * 100 / cookedWeight)} ккал ·
+           Б ${formatNumber(total.protein * 100 / cookedWeight)} г ·
+           Ж ${formatNumber(total.fat * 100 / cookedWeight)} г ·
+           У ${formatNumber(total.carbs * 100 / cookedWeight)} г`
+        : 'Укажи итоговый вес готового блюда'}
+    </p>
+  `;
+}
+
+async function saveRecipeFromForm(event) {
+  event.preventDefault();
+
+  const name = $('inputRecipeName').value.trim();
+  const cookedWeight = number($('inputCookedWeight').value);
+
+  if (!name) {
+    showToast('Введи название рецепта');
+    return;
+  }
+
+  if (!cookedWeight) {
+    showToast('Укажи вес готового блюда');
+    return;
+  }
+
+  const rows = [...document.querySelectorAll('.recipe-ingredient-row')];
+  const ingredients = [];
+  let total = emptyNutrition();
+
+  for (const row of rows) {
+    const productId = row.querySelector('.ingredient-product').value;
+    const grams = number(row.querySelector('.ingredient-grams').value);
+
+    if (!productId || !grams) continue;
+
+    const product = await getOne(STORES.products, productId);
+    if (!product) continue;
+
+    const nutrition = calculateNutrition(product.nutrition, grams);
+
+    ingredients.push({
+      productId,
+      name: product.name,
+      grams,
+      nutrition
     });
-    const cooked=number($("cookedWeight").value)||weight, factor=cooked>0?100/cooked:0;
-    $("ingredientWeight").textContent=`${round(weight,1)} г`;
-    $("recipeTotalKcal").textContent=`${round(total.kcal,1)} ккал`;
-    $("previewKcal").textContent=round(total.kcal*factor,1);
-    $("previewProtein").textContent=`${round(total.protein*factor,1)} г`;
-    $("previewFat").textContent=`${round(total.fat*factor,1)} г`;
-    $("previewCarbs").textContent=`${round(total.carbs*factor,1)} г`;
+
+    total = addNutrition(total, nutrition);
   }
-  async function openRecipe(recipe=null) {
-    editingRecipe=recipe;$("recipeForm").reset();$("recipeId").value=recipe?.id||"";
-    $("recipeDialogTitle").textContent=recipe?"Изменить рецепт":"Новый рецепт";
-    $("recipeName").value=recipe?.name||"";$("cookedWeight").value=recipe?.cookedWeight||"";
-    $("ingredientRows").innerHTML="";
-    if(recipe?.ingredients?.length){for(const i of recipe.ingredients)$("ingredientRows").append(ingredientRow(i.productId,i.grams));}
-    else $("ingredientRows").append(ingredientRow());
-    $("recipeDialog").showModal();setTimeout(updateRecipePreview,30);
+
+  if (!ingredients.length) {
+    showToast('Добавь хотя бы один ингредиент');
+    return;
   }
-  $("recipeForm").addEventListener("submit",async e=>{
-    e.preventDefault();
-    const name=$("recipeName").value.trim(),ingredients=[];
-    document.querySelectorAll(".ingredient-row").forEach(row=>{
-      const productId=row.querySelector("select").value,grams=number(row.querySelector("input").value);
-      if(productId&&grams>0)ingredients.push({productId,grams});
-    });
-    if(!name){toast("Укажи название рецепта.");return;}
-    if(!ingredients.length){toast("Добавь хотя бы один ингредиент из своей базы.");return;}
-    const products=await all("products"),ids=new Set(products.map(p=>p.id));
-    if(ingredients.some(i=>!ids.has(i.productId))){toast("Один из продуктов больше не существует.");return;}
-    const cookedWeight=number($("cookedWeight").value);
-    if(cookedWeight<0){toast("Проверь итоговый вес.");return;}
-    const old=editingRecipe;
-    const recipe={id:old?.id||uid(),name,ingredients,cookedWeight,favorite:old?.favorite||false,createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
-    await put("recipes",recipe);$("recipeDialog").close();await render();toast("Рецепт сохранён");
+
+  const recipe = {
+    id: editingRecipeId || uid(),
+    name,
+    ingredients,
+    cookedWeight,
+    totalNutrition: total,
+    nutritionPer100: {
+      kcal: round(total.kcal * 100 / cookedWeight),
+      protein: round(total.protein * 100 / cookedWeight),
+      fat: round(total.fat * 100 / cookedWeight),
+      carbs: round(total.carbs * 100 / cookedWeight)
+    },
+    updatedAt: new Date().toISOString()
+  };
+
+  await put(STORES.recipes, recipe);
+
+  editingRecipeId = null;
+  $('recipeForm').reset();
+  $('recipeIngredients').innerHTML = '';
+  closeDialog('recipeDialog');
+
+  await renderRecipes();
+  await renderFoodPicker();
+  showToast('Рецепт сохранён');
+}
+
+async function editRecipe(id) {
+  const recipe = await getOne(STORES.recipes, id);
+  if (!recipe) return;
+
+  editingRecipeId = id;
+  setValue('inputRecipeName', recipe.name);
+  setValue('inputCookedWeight', recipe.cookedWeight);
+  $('recipeIngredients').innerHTML = '';
+
+  for (const ingredient of recipe.ingredients) {
+    createIngredientRow(ingredient.productId, ingredient.grams);
+  }
+
+  openDialog('recipeDialog');
+  setTimeout(updateRecipePreview, 100);
+}
+
+async function deleteRecipe(id) {
+  if (!confirm('Удалить рецепт из базы? Старые записи дневника сохранят свои КБЖУ.')) return;
+
+  await remove(STORES.recipes, id);
+  await renderRecipes();
+  await renderFoodPicker();
+  showToast('Рецепт удалён');
+}
+
+/* =========================================
+   FOOD PICKER
+========================================= */
+
+function getFoodById(type, id) {
+  return getOne(
+    type === 'product' ? STORES.products : STORES.recipes,
+    id
+  );
+}
+
+async function renderFoodPicker() {
+  const container = $('foodPickerList');
+  if (!container) return;
+
+  const query = ($('foodSearch')?.value || '').trim().toLowerCase();
+
+  const items = selectedFoodType === 'product'
+    ? await getAll(STORES.products)
+    : await getAll(STORES.recipes);
+
+  const filtered = items.filter(item =>
+    item.name.toLowerCase().includes(query)
+  );
+
+  container.innerHTML = filtered.map(item => {
+    const nutrition = selectedFoodType === 'product'
+      ? item.nutrition
+      : item.nutritionPer100;
+
+    return `
+      <button class="list-item food-choice"
+        type="button"
+        data-food-id="${item.id}">
+        <span>
+          <strong>${escapeHTML(item.name)}</strong>
+          <small>${formatNumber(nutrition.kcal)} ккал на 100 г</small>
+        </span>
+        <span>Выбрать</span>
+      </button>
+    `;
+  }).join('');
+}
+
+async function chooseFood(id) {
+  const food = await getFoodById(selectedFoodType, id);
+  if (!food) return;
+
+  selectedFood = {
+    id: food.id,
+    name: food.name,
+    source: selectedFoodType,
+    nutrition: selectedFoodType === 'product'
+      ? { ...food.nutrition }
+      : { ...food.nutritionPer100 }
+  };
+
+  setText('selectedFoodInfo', food.name);
+  setValue('foodAmount', 100);
+  updateFoodPreview();
+}
+
+function updateFoodPreview() {
+  if (!selectedFood) return;
+
+  const grams = number($('foodAmount')?.value);
+  const nutrition = calculateNutrition(selectedFood.nutrition, grams);
+
+  const preview = $('foodPreview');
+  if (!preview) return;
+
+  preview.textContent =
+    `${formatNumber(nutrition.kcal)} ккал · ` +
+    `Б ${formatNumber(nutrition.protein)} г · ` +
+    `Ж ${formatNumber(nutrition.fat)} г · ` +
+    `У ${formatNumber(nutrition.carbs)} г`;
+}
+
+function showFoodDialog(mealId) {
+  selectedFood = null;
+  window.activeMeal = mealId;
+
+  setText('foodModalTitle',
+    `Добавить в ${MEALS.find(m => m.id === mealId)?.name || 'дневник'}`);
+
+  setText('selectedFoodInfo', 'Сначала выбери продукт или рецепт');
+  setValue('foodAmount', 100);
+
+  if ($('foodSearch')) $('foodSearch').value = '';
+
+  selectedFoodType = 'product';
+  document.querySelectorAll('[data-food-type]').forEach(button => {
+    button.classList.toggle(
+      'active',
+      button.dataset.foodType === selectedFoodType
+    );
   });
 
-  async function showProduct(id) {
-    const p=await get("products",id);if(!p)return;
-    $("detailContent").innerHTML=`<div class="modal-head"><div><p class="eyebrow">ПРОДУКТ · НА 100 Г</p><h2>${esc(p.name)}</h2></div><button class="close-btn" data-detail-close>×</button></div>${macrosMarkup(p.per100)}<div class="detail-actions"><button class="secondary-btn" id="editDetail">Изменить</button><button class="secondary-btn" id="deleteDetail">Удалить</button></div>`;
-    $("detailDialog").showModal();$("detailContent").querySelector("[data-detail-close]").onclick=()=>$("detailDialog").close();
-    $("editDetail").onclick=()=>{$("detailDialog").close();openProduct(p);};
-    $("deleteDetail").onclick=async()=>{if(confirm(`Удалить продукт «${p.name}»? Он также будет недоступен в составе рецептов.`)){await del("products",id);$("detailDialog").close();await render();toast("Продукт удалён");}};
-  }
-  async function showRecipe(id) {
-    const r=await get("recipes",id);if(!r)return;const n=await recipeNutrition(r),products=await all("products"),byId=new Map(products.map(p=>[p.id,p]));
-    const ing=r.ingredients.map(i=>`<div class="food-card"><div class="food-info"><b>${esc(byId.get(i.productId)?.name||"Удалённый продукт")}</b><small>${round(i.grams,1)} г</small></div></div>`).join("");
-    $("detailContent").innerHTML=`<div class="modal-head"><div><p class="eyebrow">РЕЦЕПТ · НА 100 Г</p><h2>${esc(r.name)}</h2></div><button class="close-btn" data-detail-close>×</button></div>${macrosMarkup(n.per100)}<p class="hint">Общий вес ингредиентов: ${round(n.ingredientWeight,1)} г · Расчётный вес блюда: ${round(n.finalWeight,1)} г</p><b style="font-size:12px">Состав</b><div style="display:grid;gap:6px;margin-top:8px">${ing}</div><div class="detail-actions"><button class="secondary-btn" id="editDetail">Изменить</button><button class="secondary-btn" id="deleteDetail">Удалить</button></div>`;
-    $("detailDialog").showModal();$("detailContent").querySelector("[data-detail-close]").onclick=()=>$("detailDialog").close();
-    $("editDetail").onclick=()=>{$("detailDialog").close();openRecipe(r);};
-    $("deleteDetail").onclick=async()=>{if(confirm(`Удалить рецепт «${r.name}»?`)){await del("recipes",id);$("detailDialog").close();await render();toast("Рецепт удалён");}};
+  renderFoodPicker();
+  openDialog('foodDialog');
+}
+
+/* =========================================
+   WEIGHT
+========================================= */
+
+async function renderWeight() {
+  const records = await getAll(STORES.weights);
+  records.sort((a, b) => b.date.localeCompare(a.date));
+
+  const latest = records[0];
+
+  setText('currentWeight', latest
+    ? `${formatNumber(latest.weight)} кг`
+    : '— кг');
+
+  setValue('weightDate', currentDate);
+}
+
+async function saveWeight(event) {
+  event.preventDefault();
+
+  const weight = number($('inputWeight').value);
+  const date = $('weightDate').value || currentDate;
+
+  if (weight <= 0 || weight > 500) {
+    showToast('Проверь введённый вес');
+    return;
   }
 
+  const records = await getAll(STORES.weights);
+  const existing = records.find(item => item.date === date);
 
-  const MEALS=[{id:"breakfast",name:"Завтрак",emoji:"☀️"},{id:"lunch",name:"Обед",emoji:"🥗"},{id:"dinner",name:"Ужин",emoji:"🌙"},{id:"snack",name:"Перекусы",emoji:"🍓"}];
-  let selectedMeal="breakfast", foodSource="products", selectedFood=null, creatingProductFromFood=false;
-  const localDate=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
-  async function setting(key, fallback=null){const x=await get("settings",key);return x?x.value:fallback;}
-  async function saveSetting(key,value){await put("settings",{key,value});}
-  async function currentNutrition(entry){
-    if(entry.itemType==="product"){const p=await get("products",entry.itemId);return p?scaleNutrition(p.per100,entry.grams):null;}
-    const r=await get("recipes",entry.itemId);if(!r)return null;
-    const n=await recipeNutrition(r);return scaleNutrition(n.per100,entry.grams);
+  await put(STORES.weights, {
+    id: existing?.id || uid(),
+    date,
+    weight
+  });
+
+  closeDialog('weightDialog');
+  await renderWeight();
+  await renderStats();
+  showToast('Вес сохранён');
+}
+
+/* =========================================
+   STATISTICS
+========================================= */
+
+async function renderStats() {
+  const weights = await getAll(STORES.weights);
+  weights.sort((a, b) => a.date.localeCompare(b.date));
+
+  const weightChart = $('weightChart');
+
+  if (weightChart) {
+    weightChart.innerHTML = weights.length
+      ? weights.slice(-12).map(item => `
+          <div class="stat-row">
+            <span>${todayLabel(item.date)}</span>
+            <strong>${formatNumber(item.weight)} кг</strong>
+          </div>
+        `).join('')
+      : '<p>Пока нет записей о весе</p>';
   }
-  async function renderDiary(){
-    if(!$("diaryDate"))return;
-    const date=$("diaryDate").value||localDate(),targets=await setting("dailyTargets",{kcal:0,protein:0,fat:0,carbs:0});
-    $("targetKcalLabel").textContent=number(targets.kcal)>0?round(targets.kcal,0).toLocaleString("ru-RU"):"Не задано";
-    $("targetMacrosLabel").textContent=`Б ${round(targets.protein,1)} г　 Ж ${round(targets.fat,1)} г　 У ${round(targets.carbs,1)} г`;
-    const entries=(await all("diary")).filter(x=>x.date===date);
-    const enriched=[];
-    for(const entry of entries){const n=await currentNutrition(entry);if(n)enriched.push({entry,n});}
-    const total=sumNutrition(enriched.map(x=>x.n));
-    $("dayKcal").textContent=round(total.kcal,0).toLocaleString("ru-RU");
-    $("dayKcalTarget").textContent=`/ ${number(targets.kcal)>0?round(targets.kcal,0):"—"} ккал`;
-    const kcalPct=number(targets.kcal)>0?Math.min(100,total.kcal/targets.kcal*100):0;
-    $("dayKcalBar").style.width=`${kcalPct}%`;
-    $("dayRemaining").textContent=number(targets.kcal)>0?(targets.kcal-total.kcal>=0?`Осталось ${round(targets.kcal-total.kcal,0)} ккал`:`Превышение ${round(total.kcal-targets.kcal,0)} ккал`):"Укажи свою норму калорий";
-    $("dayMacroProgress").innerHTML=[["Белки",total.protein,targets.protein],["Жиры",total.fat,targets.fat],["Углеводы",total.carbs,targets.carbs]].map(([label,val,target])=>`<div class="macro-box"><small>${label}</small><b>${round(val,1)} / ${number(target)>0?round(target,1):"—"} г</b><div class="macro-mini"><i style="width:${number(target)>0?Math.min(100,val/target*100):0}%"></i></div></div>`).join("");
-    const mealHtml=[];
-    for(const meal of MEALS){
-      const rows=enriched.filter(x=>x.entry.meal===meal.id);
-      const n=sumNutrition(rows.map(x=>x.n));
-      const mt=await setting("mealTargets_"+meal.id,{kcal:0,protein:0,fat:0,carbs:0});
-      const pct=number(mt.kcal)>0?Math.max(0,Math.min(100,n.kcal/mt.kcal*100)):0;
-      const foods=[];
-      for(const row of rows){
-        const obj=row.entry.itemType==="product"?await get("products",row.entry.itemId):await get("recipes",row.entry.itemId);
-        foods.push(`<div class="meal-food-row"><span>${esc(obj?.name||"Удалённая запись")} · ${round(row.entry.grams,1)} г · ${round(row.n.kcal,1)} ккал</span><button data-remove-diary="${row.entry.id}" title="Удалить">×</button></div>`);
-      }
-      mealHtml.push(`<article class="meal-card"><div class="meal-top"><div class="meal-name"><span class="meal-emoji">${meal.emoji}</span><h3>${meal.name}</h3></div><div class="meal-consumed"><b>${round(n.kcal,0)}</b> / ${number(mt.kcal)>0?round(mt.kcal,0):"—"} ккал</div></div><div class="meal-targets">Б ${round(n.protein,1)} / ${number(mt.protein)>0?round(mt.protein,1):"—"} г　 Ж ${round(n.fat,1)} / ${number(mt.fat)>0?round(mt.fat,1):"—"} г　 У ${round(n.carbs,1)} / ${number(mt.carbs)>0?round(mt.carbs,1):"—"} г</div><div class="meal-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%;"></i></div><div class="meal-foods">${foods.join("")||'<span class="hint">Пока ничего не добавлено</span>'}</div><div class="meal-bottom"><button class="text-btn edit-meal-targets" data-meal-target="${meal.id}">Настроить норму</button><button class="add-meal-btn" data-add-meal="${meal.id}">Добавить еду</button></div></article>`);
+
+  const diary = await getAll(STORES.diary);
+  const byDate = {};
+
+  diary.forEach(item => {
+    if (!byDate[item.date]) byDate[item.date] = emptyNutrition();
+    byDate[item.date] = addNutrition(byDate[item.date], item.nutrition);
+  });
+
+  const dates = Object.keys(byDate).sort();
+  const lastSeven = dates.slice(-7);
+
+  const averages = lastSeven.reduce((sum, date) =>
+    addNutrition(sum, byDate[date]), emptyNutrition());
+
+  if (lastSeven.length) {
+    averages.kcal = round(averages.kcal / lastSeven.length);
+    averages.protein = round(averages.protein / lastSeven.length);
+    averages.fat = round(averages.fat / lastSeven.length);
+    averages.carbs = round(averages.carbs / lastSeven.length);
+  }
+
+  const stats = $('nutritionStats');
+
+  if (stats) {
+    stats.innerHTML = `
+      <div class="stat-row"><span>Средняя калорийность</span>
+        <strong>${formatNumber(averages.kcal)} ккал</strong></div>
+      <div class="stat-row"><span>Белки</span>
+        <strong>${formatNumber(averages.protein)} г</strong></div>
+      <div class="stat-row"><span>Жиры</span>
+        <strong>${formatNumber(averages.fat)} г</strong></div>
+      <div class="stat-row"><span>Углеводы</span>
+        <strong>${formatNumber(averages.carbs)} г</strong></div>
+      <small>Среднее по ${lastSeven.length} дням с записями</small>
+    `;
+  }
+
+  const calorieChart = $('calorieChart');
+
+  if (calorieChart) {
+    calorieChart.innerHTML = lastSeven.length
+      ? lastSeven.map(date => `
+          <div class="stat-row">
+            <span>${todayLabel(date)}</span>
+            <strong>${formatNumber(byDate[date].kcal)} ккал</strong>
+          </div>
+        `).join('')
+      : '<p>Пока недостаточно данных</p>';
+  }
+}
+
+/* =========================================
+   HISTORY
+========================================= */
+
+async function renderHistory() {
+  const calendar = $('historyCalendar');
+  if (!calendar) return;
+
+  const diary = await getAll(STORES.diary);
+  const dates = [...new Set(diary.map(item => item.date))].sort();
+
+  calendar.innerHTML = `
+    <div class="history-date-list">
+      ${dates.reverse().map(date => `
+        <button class="list-item history-day"
+          data-history-date="${date}" type="button">
+          <span>${todayLabel(date)}</span>
+          <span>${formatNumber(
+            diary.filter(item => item.date === date)
+              .reduce((sum, item) => sum + item.nutrition.kcal, 0)
+          )} ккал</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  if (!dates.length) {
+    calendar.innerHTML = '<p>История пока пуста</p>';
+  }
+
+  const details = $('historyDetails');
+  if (details) {
+    const selected = diary.filter(item => item.date === currentDate);
+
+    details.innerHTML = selected.length
+      ? selected.map(item => `
+          <div class="list-item">
+            <div>
+              <strong>${escapeHTML(item.name)}</strong>
+              <small>${formatNumber(item.grams)} г ·
+                ${formatNumber(item.nutrition.kcal)} ккал</small>
+            </div>
+            <span>${MEALS.find(m => m.id === item.meal)?.name || ''}</span>
+          </div>
+        `).join('')
+      : '<p>За этот день записей нет</p>';
+  }
+}
+
+/* =========================================
+   COPY FOOD FROM ANOTHER DAY
+========================================= */
+
+async function copyPreviousDay() {
+  const previous = new Date(`${currentDate}T12:00:00`);
+  previous.setDate(previous.getDate() - 1);
+
+  const sourceDate = dateKey(previous);
+  const sourceItems = await diaryForDate(sourceDate);
+
+  if (!sourceItems.length) {
+    showToast('За предыдущий день нет записей');
+    return;
+  }
+
+  if (!confirm('Скопировать рацион предыдущего дня?')) return;
+
+  for (const item of sourceItems) {
+    await put(STORES.diary, {
+      ...item,
+      id: uid(),
+      date: currentDate,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  await renderDiary();
+  await renderHistory();
+  showToast('Рацион скопирован');
+}
+
+/* =========================================
+   EXPORT / IMPORT
+========================================= */
+
+async function exportData() {
+  const data = {
+    app: 'CALORIE TRACKER',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    products: await getAll(STORES.products),
+    recipes: await getAll(STORES.recipes),
+    diary: await getAll(STORES.diary),
+    weights: await getAll(STORES.weights),
+    settings: await getAll(STORES.settings)
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(data, null, 2)],
+    { type: 'application/json' }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = `calorie-tracker-backup-${currentDate}.json`;
+  link.click();
+
+  URL.revokeObjectURL(url);
+  showToast('Резервная копия создана');
+}
+
+async function importData(file) {
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    const required = ['products', 'recipes', 'diary', 'weights', 'settings'];
+
+    if (!required.every(key => Array.isArray(data[key]))) {
+      throw new Error('Неверная структура файла');
     }
-    $("mealList").innerHTML=mealHtml.join("");
-    const weights=(await all("weights")).sort((a,b)=>b.date.localeCompare(a.date));
-    $("weightValue").textContent=weights.length?round(weights[0].kg,1).toLocaleString("ru-RU"):"—";
-    $("weightLatest").textContent=weights.length?`Последняя запись · ${weights[0].date}`:"Добавь первую запись";
-  }
-  function openTargets(){
-    setting("dailyTargets",{kcal:0,protein:0,fat:0,carbs:0}).then(t=>{
-      $("targetKcal").value=t.kcal||"";$("targetProtein").value=t.protein||"";$("targetFat").value=t.fat||"";$("targetCarbs").value=t.carbs||"";
-      $("targetsDialog").showModal();
+
+    if (!confirm(
+      'Импортировать резервную копию? Совпадающие записи будут обновлены.'
+    )) return;
+
+    const stores = required;
+
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, 'readwrite');
+
+      for (const storeName of stores) {
+        const store = tx.objectStore(storeName);
+        for (const item of data[storeName]) {
+          store.put(item);
+        }
+      }
+
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
+
+    await initializeApp();
+    showToast('Данные восстановлены');
+  } catch (error) {
+    console.error(error);
+    showToast('Не удалось прочитать резервную копию');
   }
-  $("editTargetsBtn").onclick=openTargets;
-  $("targetsForm").addEventListener("submit",async e=>{
-    e.preventDefault();
-    const t={kcal:number($("targetKcal").value),protein:number($("targetProtein").value),fat:number($("targetFat").value),carbs:number($("targetCarbs").value)};
-    if(Object.values(t).some(v=>v<0)){toast("Значения не могут быть отрицательными.");return;}
-    await saveSetting("dailyTargets",t);$("targetsDialog").close();await renderDiary();toast("Суточные нормы сохранены");
-  });
-  let editingMealTarget="breakfast";
-  $("mealTargetsForm").addEventListener("submit",async e=>{
-    e.preventDefault();const t={kcal:number($("mealTargetKcal").value),protein:number($("mealTargetProtein").value),fat:number($("mealTargetFat").value),carbs:number($("mealTargetCarbs").value)};
-    await saveSetting("mealTargets_"+editingMealTarget,t);$("mealTargetsDialog").close();await renderDiary();toast("Норма приёма пищи сохранена");
-  });
-  async function openMealTargets(mealId){
-    editingMealTarget=mealId;const m=MEALS.find(x=>x.id===mealId),t=await setting("mealTargets_"+mealId,{kcal:0,protein:0,fat:0,carbs:0});
-    $("mealTargetsTitle").textContent=`Норма: ${m.name}`;$("mealTargetKcal").value=t.kcal||"";$("mealTargetProtein").value=t.protein||"";$("mealTargetFat").value=t.fat||"";$("mealTargetCarbs").value=t.carbs||"";
-    $("mealTargetsDialog").showModal();
-  }
-  async function renderFoodChoices(){
-    const q=$("foodSearch").value.trim().toLocaleLowerCase("ru"),items=foodSource==="products"?await all("products"):await all("recipes");
-    const filtered=items.filter(x=>x.name.toLocaleLowerCase("ru").includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
-    $("foodChoices").innerHTML=filtered.map(x=>`<button class="food-choice ${selectedFood?.id===x.id?"selected":""}" data-choice-id="${x.id}">${esc(x.name)}<small>${foodSource==="products"?"Продукт":"Рецепт"}</small></button>`).join("")||'<div class="food-choice-empty">Ничего не найдено. Можно создать продукт прямо здесь.</div>';
-    updateFoodPreview();
-  }
-  async function updateFoodPreview(){
-    const box=$("foodNutritionPreview");if(!selectedFood){box.innerHTML="";$("foodSelected").textContent="Выбери продукт или рецепт";$("confirmAddFood").disabled=true;return;}
-    const grams=number($("foodGrams").value);
-    let per100;
-    if(foodSource==="products"){const p=await get("products",selectedFood.id);per100=p?.per100;}
-    else{const r=await get("recipes",selectedFood.id);per100=r?(await recipeNutrition(r)).per100:null;}
-    if(!per100){selectedFood=null;box.innerHTML="";$("confirmAddFood").disabled=true;return;}
-    const n=scaleNutrition(per100,grams);
-    $("foodSelected").textContent=selectedFood.name;
-    box.innerHTML=[["Ккал",n.kcal],["Белки",n.protein],["Жиры",n.fat],["Углеводы",n.carbs]].map(([k,v])=>`<div><small>${k}</small><b>${round(v,1)}${k==="Ккал"?"":" г"}</b></div>`).join("");
-    $("confirmAddFood").disabled=!(grams>0);
-  }
-  async function openAddFood(mealId){
-    selectedMeal=mealId;foodSource="products";selectedFood=null;$("foodSearch").value="";$("foodGrams").value=100;
-    document.querySelectorAll("[data-food-source]").forEach(b=>b.classList.toggle("selected",b.dataset.foodSource==="products"));
-    $("addFoodTitle").textContent=`Добавить в ${MEALS.find(x=>x.id===mealId).name.toLocaleLowerCase("ru")}`;
-    $("addFoodDialog").showModal();await renderFoodChoices();
-  }
-  document.querySelectorAll("[data-food-source]").forEach(b=>b.addEventListener("click",async()=>{
-    foodSource=b.dataset.foodSource;selectedFood=null;document.querySelectorAll("[data-food-source]").forEach(x=>x.classList.toggle("selected",x===b));await renderFoodChoices();
-  }));
-  $("foodSearch").addEventListener("input",renderFoodChoices);
-  $("quickCreateProduct").addEventListener("click",()=>{creatingProductFromFood=true;openProduct();});
-  $("foodGrams").addEventListener("input",updateFoodPreview);
-  $("foodChoices").addEventListener("click",async e=>{
-    const b=e.target.closest("[data-choice-id]");if(!b)return;
-    const id=b.dataset.choiceId,arr=foodSource==="products"?await all("products"):await all("recipes");
-    selectedFood=arr.find(x=>x.id===id)||null;await renderFoodChoices();
-  });
-  $("confirmAddFood").onclick=async()=>{
-    if(!selectedFood)return;const grams=number($("foodGrams").value);if(grams<=0){toast("Укажи количество в граммах.");return;}
-    const entry={id:uid(),date:$("diaryDate").value||localDate(),meal:selectedMeal,itemType:foodSource==="products"?"product":"recipe",itemId:selectedFood.id,grams,createdAt:new Date().toISOString()};
-    await put("diary",entry);$("addFoodDialog").close();await renderDiary();toast("Добавлено в дневник");
-  };
-  $("mealList").addEventListener("click",async e=>{
-    const add=e.target.closest("[data-add-meal]");if(add){openAddFood(add.dataset.addMeal);return;}
-    const target=e.target.closest("[data-meal-target]");if(target){openMealTargets(target.dataset.mealTarget);return;}
-    const rem=e.target.closest("[data-remove-diary]");if(rem){await del("diary",rem.dataset.removeDiary);await renderDiary();toast("Запись удалена");}
-  });
-  $("diaryDate").value=localDate();$("diaryDate").addEventListener("change",renderDiary);
-  $("openWeightBtn").onclick=async()=>{
-    const date=$("diaryDate").value||localDate(),weights=await all("weights"),existing=weights.find(x=>x.date===date);
-    $("weightInput").value=existing?.kg||"";$("weightDialog").showModal();
-  };
-  $("weightForm").addEventListener("submit",async e=>{
-    e.preventDefault();const kg=number($("weightInput").value);if(kg<=0||kg>500){toast("Введи корректный вес в килограммах.");return;}
-    const date=$("diaryDate").value||localDate(),weights=await all("weights"),existing=weights.find(x=>x.date===date);
-    await put("weights",{id:existing?.id||uid(),date,kg,updatedAt:new Date().toISOString()});$("weightDialog").close();await renderDiary();toast("Вес сохранён");
+}
+
+/* =========================================
+   NAVIGATION
+========================================= */
+
+function showPage(pageId) {
+  document.querySelectorAll('.page').forEach(page => {
+    page.classList.toggle('active', page.id === pageId);
   });
 
-  document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{activeTab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("diaryPanel").classList.toggle("hidden",activeTab!=="diary");$("productsPanel").classList.toggle("hidden",activeTab!=="products");$("recipesPanel").classList.toggle("hidden",activeTab!=="recipes");if(activeTab==="diary")renderDiary();}));
-  $("addProductBtn").onclick=$("emptyAddProduct").onclick=()=>openProduct();
-  $("addRecipeBtn").onclick=$("emptyAddRecipe").onclick=()=>openRecipe();
-  $("addIngredientBtn").onclick=async()=>{if(!(await all("products")).length){toast("Сначала добавь продукты в свою базу.");return;}$("ingredientRows").append(ingredientRow());};
-  document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setProductMode(b.dataset.mode)));
-  $("cookedWeight").addEventListener("input",updateRecipePreview);
-  $("productSearch").addEventListener("input",renderProducts);$("recipeSearch").addEventListener("input",renderRecipes);
-  document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>{const dialog=b.closest("dialog");if(dialog?.id==="productDialog")creatingProductFromFood=false;dialog?.close();}));
-  $("productDialog").addEventListener("cancel",()=>{creatingProductFromFood=false;});
-  document.addEventListener("click",async e=>{
-    const pc=e.target.closest("[data-product]"),rc=e.target.closest("[data-recipe]");
-    if(e.target.closest("[data-favorite-product]")){e.stopPropagation();const id=e.target.closest("[data-favorite-product]").dataset.favoriteProduct,p=await get("products",id);p.favorite=!p.favorite;await put("products",p);await renderProducts();return;}
-    if(e.target.closest("[data-favorite-recipe]")){e.stopPropagation();const id=e.target.closest("[data-favorite-recipe]").dataset.favoriteRecipe,r=await get("recipes",id);r.favorite=!r.favorite;await put("recipes",r);await renderRecipes();return;}
-    if(pc&&!e.target.closest("button"))showProduct(pc.dataset.product);
-    if(rc&&!e.target.closest("button"))showRecipe(rc.dataset.recipe);
+  document.querySelectorAll('[data-page]').forEach(button => {
+    button.classList.toggle('active', button.dataset.page === pageId);
   });
-  $("backupBtn").onclick=async()=>{
-    const backup={format:"calorie-tracker-backup",version:1,exportedAt:new Date().toISOString(),products:await all("products"),recipes:await all("recipes"),diary:await all("diary"),weights:await all("weights"),settings:await all("settings")};
-    const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-    a.href=url;a.download=`calorie-tracker-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Резервная копия подготовлена");
-  };
-  $("restoreBtn").onclick=()=>$("restoreFile").click();
-  $("restoreFile").onchange=async e=>{
-    const file=e.target.files[0];if(!file)return;
-    try{
-      const data=JSON.parse(await file.text());
-      if(data.format!=="calorie-tracker-backup"||!Array.isArray(data.products)||!Array.isArray(data.recipes))throw new Error("Неверный формат резервной копии");
-      if(!confirm("Импорт заменит текущую базу продуктов, рецептов, дневника и веса. Продолжить?"))return;
-      const tx=db.transaction(["products","recipes","diary","weights","settings"],"readwrite");
-      for(const name of ["products","recipes","diary","weights","settings"]){const s=tx.objectStore(name);s.clear();(data[name]||[]).forEach(item=>s.put(item));}
-      tx.oncomplete=async()=>{await render();toast("База успешно восстановлена");};
-      tx.onerror=()=>toast("Не удалось импортировать базу");
-    }catch(err){alert("Не удалось прочитать резервную копию: "+err.message);}
-    finally{e.target.value="";}
-  };
 
-  (async()=>{try{db=await openDB();await render();}catch(err){console.error(err);alert("Не удалось открыть локальную базу. Проверь, что браузер поддерживает IndexedDB и сайт открыт через HTTPS.");}})();
-})();
+  if (pageId === 'productsPage') renderProducts();
+  if (pageId === 'recipesPage') renderRecipes();
+  if (pageId === 'statsPage') renderStats();
+  if (pageId === 'historyPage') renderHistory();
+}
+
+/* =========================================
+   EVENT LISTENERS
+========================================= */
+
+function bindEvents() {
+  $('editGoalsBtn')?.addEventListener('click', () => {
+    updateGoalsUI();
+    openDialog('goalsDialog');
+  });
+
+  $('goalsForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    goals.kcal = number($('inputGoalKcal').value);
+    goals.protein = number($('inputGoalProtein').value);
+    goals.fat = number($('inputGoalFat').value);
+    goals.carbs = number($('inputGoalCarbs').value);
+
+    await saveGoals();
+    closeDialog('goalsDialog');
+  });
+
+  $('settingsBtn')?.addEventListener('click', () =>
+    openDialog('settingsDialog')
+  );
+
+  $('createProductBtn')?.addEventListener('click', () => {
+    editingProductId = null;
+    $('productForm')?.reset();
+    openDialog('productDialog');
+  });
+
+  $('productForm')?.addEventListener('submit', saveProductFromForm);
+  $('productSearch')?.addEventListener('input', renderProducts);
+
+  $('createRecipeBtn')?.addEventListener('click', () => {
+    editingRecipeId = null;
+    $('recipeForm')?.reset();
+    $('recipeIngredients').innerHTML = '';
+    createIngredientRow();
+    openDialog('recipeDialog');
+  });
+
+  $('recipeForm')?.addEventListener('submit', saveRecipeFromForm);
+  $('addIngredientBtn')?.addEventListener('click', () => createIngredientRow());
+  $('inputCookedWeight')?.addEventListener('input', updateRecipePreview);
+  $('recipeSearch')?.addEventListener('input', renderRecipes);
+
+  $('addWeightBtn')?.addEventListener('click', () => {
+    setValue('weightDate', currentDate);
+    openDialog('weightDialog');
+  });
+
+  $('weightForm')?.addEventListener('submit', saveWeight);
+
+  $('foodSearch')?.addEventListener('input', renderFoodPicker);
+  $('foodAmount')?.addEventListener('input', updateFoodPreview);
+
+  $('addFoodConfirm')?.addEventListener('click', async () => {
+    if (!selectedFood) {
+      showToast('Сначала выбери продукт или рецепт');
+      return;
+    }
+
+    const grams = number($('foodAmount').value);
+
+    if (grams <= 0) {
+      showToast('Укажи вес в граммах');
+      return;
+    }
+
+    await addDiaryEntry(selectedFood, grams, window.activeMeal);
+    closeDialog('foodDialog');
+  });
+
+  $('quickProductBtn')?.addEventListener('click', () => {
+    closeDialog('foodDialog');
+    editingProductId = null;
+    $('productForm')?.reset();
+    openDialog('productDialog');
+  });
+
+  $('exportBtn')?.addEventListener('click', exportData);
+
+  $('importBtn')?.addEventListener('click', () =>
+    $('importFile')?.click()
+  );
+
+  $('importFile')?.addEventListener('change', event => {
+    importData(event.target.files?.[0]);
+    event.target.value = '';
+  });
+
+  $('prevDate')?.addEventListener('click', () => changeDate(-1));
+  $('nextDate')?.addEventListener('click', () => changeDate(1));
+
+  $('todayBtn')?.addEventListener('click', () => {
+    currentDate = dateKey(new Date());
+    renderDiary();
+  });
+
+  document.querySelectorAll('[data-page]').forEach(button => {
+    button.addEventListener('click', () =>
+      showPage(button.dataset.page)
+    );
+  });
+
+  document.addEventListener('click', async event => {
+    const target = event.target.closest('button');
+    if (!target) return;
+
+    if (target.dataset.addMeal) {
+      showFoodDialog(target.dataset.addMeal);
+    }
+
+    if (target.dataset.mealGoal) {
+      showMealGoalDialog(target.dataset.mealGoal);
+    }
+
+    if (target.dataset.foodType) {
+      selectedFoodType = target.dataset.foodType;
+      document.querySelectorAll('[data-food-type]').forEach(button => {
+        button.classList.toggle(
+          'active',
+          button.dataset.foodType === selectedFoodType
+        );
+      });
+
+      selectedFood = null;
+      setText('selectedFoodInfo', 'Выбери продукт или рецепт');
+      renderFoodPicker();
+    }
+
+    if (target.dataset.foodId) {
+      chooseFood(target.dataset.foodId);
+    }
+
+    if (target.dataset.pickProduct) {
+      selectedFoodType = 'product';
+      showFoodDialog(window.activeMeal || 'breakfast');
+      setTimeout(() => chooseFood(target.dataset.pickProduct), 100);
+    }
+
+    if (target.dataset.pickRecipe) {
+      selectedFoodType = 'recipe';
+      showFoodDialog(window.activeMeal || 'breakfast');
+      setTimeout(() => chooseFood(target.dataset.pickRecipe), 100);
+    }
+
+    if (target.dataset.editProduct) {
+      editProduct(target.dataset.editProduct);
+    }
+
+    if (target.dataset.favouriteProduct) {
+      toggleFavorite(target.dataset.favouriteProduct);
+    }
+
+    if (target.dataset.deleteProduct) {
+      deleteProduct(target.dataset.deleteProduct);
+    }
+
+    if (target.dataset.editRecipe) {
+      editRecipe(target.dataset.editRecipe);
+    }
+
+    if (target.dataset.deleteRecipe) {
+      deleteRecipe(target.dataset.deleteRecipe);
+    }
+
+    if (target.dataset.id && target.classList.contains('delete-diary-item')) {
+      deleteDiaryEntry(target.dataset.id);
+    }
+
+    if (target.dataset.historyDate) {
+      currentDate = target.dataset.historyDate;
+      renderHistory();
+      renderDiary();
+    }
+
+    if (target.hasAttribute('data-close-meal-goal')) {
+      closeDialog('mealGoalDialog');
+    }
+  });
+
+  const copyButton = document.createElement('button');
+  copyButton.type = 'button';
+  copyButton.className = 'secondary-button';
+  copyButton.textContent = 'Скопировать вчерашний рацион';
+  copyButton.addEventListener('click', copyPreviousDay);
+
+  const diaryPage = $('diaryPage');
+  if (diaryPage) {
+    const heading = diaryPage.querySelector('.page-heading');
+    if (heading) heading.appendChild(copyButton);
+  }
+
+  document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+}
+
+function changeDate(offset) {
+  const date = new Date(`${currentDate}T12:00:00`);
+  date.setDate(date.getDate() + offset);
+  currentDate = dateKey(date);
+  renderDiary();
+  renderHistory();
+}
+
+/* =========================================
+   INITIALIZATION
+========================================= */
+
+async function initializeApp() {
+  await loadGoals();
+
+  await Promise.all([
+    renderDiary(),
+    renderProducts(),
+    renderRecipes(),
+    renderWeight(),
+    renderStats(),
+    renderHistory()
+  ]);
+}
+
+async function startApp() {
+  try {
+    db = await openDatabase();
+    bindEvents();
+    await initializeApp();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .catch(error => console.warn('Service worker:', error));
+    }
+
+    console.info('CALORIE TRACKER started');
+  } catch (error) {
+    console.error('CALORIE TRACKER error:', error);
+    showToast('Не удалось открыть базу данных');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', startApp);
