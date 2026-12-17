@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101722">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Calorie Tracker">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>CALORIE TRACKER</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -29,7 +35,7 @@
       </section>
       <section class="weight-card glass">
         <div class="weight-info"><span class="weight-caption">ТЕКУЩИЙ ВЕС</span><div class="weight-value"><strong id="weightValue">—</strong><span>кг</span></div><small id="weightLatest">Добавь первую запись</small></div>
-        <button class="weight-add icon-btn" id="openWeightBtn" aria-label="Добавить вес" title="Добавить вес">＋</button>
+        <button class="weight-add icon-btn" id="openWeightBtn" aria-label="Добавить вес" title="Добавить вес"><span class="plus-mark" aria-hidden="true"></span></button>
       </section>
       <section class="daily-summary glass">
         <div class="summary-head"><div><p class="eyebrow">СЕГОДНЯ</p><h3>Съедено за день</h3></div><span class="summary-icon">✧</span></div>
@@ -44,7 +50,7 @@
     <section id="productsPanel" class="panel hidden">
       <div class="section-head">
         <div><p class="eyebrow">МОЯ БИБЛИОТЕКА</p><h2>Продукты</h2></div>
-        <button class="primary-btn" id="addProductBtn"><span>＋</span> Добавить</button>
+        <button class="primary-btn" id="addProductBtn"><span class="plus-mark" aria-hidden="true"></span> Добавить</button>
       </div>
       <label class="search glass"><span>⌕</span><input id="productSearch" type="search" placeholder="Найти продукт..." autocomplete="off"><kbd>/</kbd></label>
       <div id="productList" class="item-list"></div>
@@ -58,7 +64,7 @@
     <section id="recipesPanel" class="panel hidden">
       <div class="section-head">
         <div><p class="eyebrow">ТВОИ СОБСТВЕННЫЕ БЛЮДА</p><h2>Рецепты</h2></div>
-        <button class="primary-btn" id="addRecipeBtn"><span>＋</span> Создать</button>
+        <button class="primary-btn" id="addRecipeBtn"><span class="plus-mark" aria-hidden="true"></span> Создать</button>
       </div>
       <label class="search glass"><span>⌕</span><input id="recipeSearch" type="search" placeholder="Найти рецепт..." autocomplete="off"><kbd>/</kbd></label>
       <div id="recipeList" class="item-list"></div>
@@ -97,7 +103,7 @@
       <div class="modal-head"><div><p class="eyebrow">МОЯ КУЛИНАРНАЯ КНИГА</p><h2 id="recipeDialogTitle">Новый рецепт</h2></div><button type="button" class="close-btn" data-close>×</button></div>
       <input type="hidden" id="recipeId">
       <label class="field"><span>Название рецепта</span><input id="recipeName" required maxlength="100" placeholder="Например, Горох с капустой"></label>
-      <div class="ingredient-head"><b>Ингредиенты</b><button type="button" class="text-btn" id="addIngredientBtn">＋ Добавить ингредиент</button></div>
+      <div class="ingredient-head"><b>Ингредиенты</b><button type="button" class="text-btn" id="addIngredientBtn"><span class="plus-mark" aria-hidden="true"></span> Добавить ингредиент</button></div>
       <div id="ingredientRows" class="ingredient-rows"></div>
       <div class="recipe-totals glass-inset">
         <div><small>Общий вес ингредиентов</small><b id="ingredientWeight">0 г</b></div>
@@ -144,7 +150,7 @@
     <div class="modal-head"><div><p class="eyebrow">ДОБАВЛЕНИЕ В ДНЕВНИК</p><h2 id="addFoodTitle">Добавить еду</h2></div><button type="button" class="close-btn" data-close>×</button></div>
     <div class="segmented food-source-tabs"><button type="button" class="segment selected" data-food-source="products">Продукты</button><button type="button" class="segment" data-food-source="recipes">Рецепты</button></div>
     <label class="search glass"><span>⌕</span><input id="foodSearch" type="search" placeholder="Поиск..." autocomplete="off"></label>
-    <button type="button" class="quick-create-btn" id="quickCreateProduct">＋ Создать новый продукт</button>
+    <button type="button" class="quick-create-btn" id="quickCreateProduct"><span class="plus-mark" aria-hidden="true"></span> Создать новый продукт</button>
     <div id="foodChoices" class="food-choices"></div>
     <div class="food-selected glass-inset" id="foodSelected">Выбери продукт или рецепт</div>
     <label class="field"><span>Количество, грамм</span><input id="foodGrams" type="number" min="0.01" step="any" value="100"></label>
@@ -165,5 +171,6 @@
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="app.js"></script>
+  <script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {})); }</script>
 </body>
 </html>

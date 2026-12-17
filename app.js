@@ -136,9 +136,16 @@
     const vals={kcal:number($("productKcal").value),protein:number($("productProtein").value),fat:number($("productFat").value),carbs:number($("productCarbs").value)};
     const mass=productMode==="actual"?number($("actualMass").value):100;
     if(!name||Object.values(vals).some(v=>v<0)||mass<=0){toast("Проверь название, показатели и массу.");return;}
+    const normalized=nutritionFromInput(vals,productMode,mass);
+    const macroMass=normalized.protein+normalized.fat+normalized.carbs;
+    const expectedKcal=normalized.protein*4+normalized.fat*9+normalized.carbs*4;
+    const energyGap=Math.abs(normalized.kcal-expectedKcal);
+    if(macroMass>100.5 && !confirm(`Проверь значения: сумма БЖУ составляет ${round(macroMass,1)} г на 100 г продукта. Это возможно только при ошибке ввода. Всё равно сохранить?`))return;
+    if(expectedKcal>20 && energyGap>Math.max(35,expectedKcal*0.35) && !confirm(`Калории не очень согласуются с БЖУ. По указанным БЖУ получается примерно ${round(expectedKcal,0)} ккал, а введено ${round(normalized.kcal,0)} ккал. Всё равно сохранить?`))return;
     const old=editingProduct;
-    const product={id:old?.id||uid(),name,per100:nutritionFromInput(vals,productMode,mass),favorite:old?.favorite||false,createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
-    await put("products",product); $("productDialog").close(); await render();
+    const product={id:old?.id||uid(),name,per100:normalized,favorite:old?.favorite||false,createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
+    try { await put("products",product); } catch(err) { console.error(err); toast("Не удалось сохранить продукт. Проверь свободное место в браузере."); return; }
+    $("productDialog").close(); await render();
     if(creatingProductFromFood){
       creatingProductFromFood=false;foodSource="products";selectedFood=product;
       document.querySelectorAll("[data-food-source]").forEach(b=>b.classList.toggle("selected",b.dataset.foodSource==="products"));
@@ -256,7 +263,7 @@
         const obj=row.entry.itemType==="product"?await get("products",row.entry.itemId):await get("recipes",row.entry.itemId);
         foods.push(`<div class="meal-food-row"><span>${esc(obj?.name||"Удалённая запись")} · ${round(row.entry.grams,1)} г · ${round(row.n.kcal,1)} ккал</span><button data-remove-diary="${row.entry.id}" title="Удалить">×</button></div>`);
       }
-      mealHtml.push(`<article class="meal-card"><div class="meal-top"><div class="meal-name"><span class="meal-emoji">${meal.emoji}</span><h3>${meal.name}</h3></div><div class="meal-consumed"><b>${round(n.kcal,0)}</b> / ${number(mt.kcal)>0?round(mt.kcal,0):"—"} ккал</div></div><div class="meal-targets">Б ${round(n.protein,1)} / ${number(mt.protein)>0?round(mt.protein,1):"—"} г　 Ж ${round(n.fat,1)} / ${number(mt.fat)>0?round(mt.fat,1):"—"} г　 У ${round(n.carbs,1)} / ${number(mt.carbs)>0?round(mt.carbs,1):"—"} г</div><div class="meal-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%;"></i></div><div class="meal-foods">${foods.join("")||'<span class="hint">Пока ничего не добавлено</span>'}</div><div class="meal-bottom"><button class="text-btn edit-meal-targets" data-meal-target="${meal.id}">Настроить норму</button><button class="add-meal-btn" data-add-meal="${meal.id}">＋ Добавить еду</button></div></article>`);
+      mealHtml.push(`<article class="meal-card"><div class="meal-top"><div class="meal-name"><span class="meal-emoji">${meal.emoji}</span><h3>${meal.name}</h3></div><div class="meal-consumed"><b>${round(n.kcal,0)}</b> / ${number(mt.kcal)>0?round(mt.kcal,0):"—"} ккал</div></div><div class="meal-targets">Б ${round(n.protein,1)} / ${number(mt.protein)>0?round(mt.protein,1):"—"} г　 Ж ${round(n.fat,1)} / ${number(mt.fat)>0?round(mt.fat,1):"—"} г　 У ${round(n.carbs,1)} / ${number(mt.carbs)>0?round(mt.carbs,1):"—"} г</div><div class="meal-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%;"></i></div><div class="meal-foods">${foods.join("")||'<span class="hint">Пока ничего не добавлено</span>'}</div><div class="meal-bottom"><button class="text-btn edit-meal-targets" data-meal-target="${meal.id}">Настроить норму</button><button class="add-meal-btn" data-add-meal="${meal.id}">Добавить еду</button></div></article>`);
     }
     $("mealList").innerHTML=mealHtml.join("");
     const weights=(await all("weights")).sort((a,b)=>b.date.localeCompare(a.date));
