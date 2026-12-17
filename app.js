@@ -25,6 +25,7 @@ let editingRecipeId = null;
 let recipeRows = [];
 let toastTimer = null;
 let selectedStatsPeriod = 7;
+let recipePreviewRevision = 0;
 
 const MEALS = [
   { id: 'breakfast', name: 'Завтрак' },
@@ -94,10 +95,10 @@ function formatNumber(value) {
 function calculateNutrition(nutrition, grams) {
   const factor = number(grams) / 100;
   return {
-    kcal: round(number(nutrition.kcal) * factor),
-    protein: round(number(nutrition.protein) * factor),
-    fat: round(number(nutrition.fat) * factor),
-    carbs: round(number(nutrition.carbs) * factor)
+    kcal: round(number(nutrition.kcal) * factor, 4),
+    protein: round(number(nutrition.protein) * factor, 4),
+    fat: round(number(nutrition.fat) * factor, 4),
+    carbs: round(number(nutrition.carbs) * factor, 4)
   };
 }
 
@@ -107,10 +108,10 @@ function emptyNutrition() {
 
 function addNutrition(a, b) {
   return {
-    kcal: round(number(a.kcal) + number(b.kcal)),
-    protein: round(number(a.protein) + number(b.protein)),
-    fat: round(number(a.fat) + number(b.fat)),
-    carbs: round(number(a.carbs) + number(b.carbs))
+    kcal: round(number(a.kcal) + number(b.kcal), 4),
+    protein: round(number(a.protein) + number(b.protein), 4),
+    fat: round(number(a.fat) + number(b.fat), 4),
+    carbs: round(number(a.carbs) + number(b.carbs), 4)
   };
 }
 
@@ -547,7 +548,7 @@ async function renderProducts() {
   const products = await getAll(STORES.products);
 
   const filtered = products
-    .filter(item => item.name.toLowerCase().includes(query))
+    .filter(item => String(item.name || '').toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
   $('productsEmpty')?.classList.toggle('hidden', filtered.length > 0);
@@ -622,6 +623,7 @@ async function editProduct(id) {
   if (!product) return;
 
   editingProductId = id;
+  setText('productModalTitle', 'Изменить продукт');
   setValue('inputProductName', product.name);
   setValue('inputProductKcal', product.nutrition.kcal);
   setValue('inputProductProtein', product.nutrition.protein);
@@ -662,7 +664,7 @@ async function renderRecipes() {
   const recipes = await getAll(STORES.recipes);
 
   const filtered = recipes
-    .filter(item => item.name.toLowerCase().includes(query))
+    .filter(item => String(item.name || '').toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
   $('recipesEmpty')?.classList.toggle('hidden', filtered.length > 0);
@@ -688,88 +690,67 @@ async function renderRecipes() {
   `).join('');
 }
 
-function createIngredientRow(productId = '', grams = '') {
+async function createIngredientRow(productId = '', grams = '') {
   const row = document.createElement('div');
   row.className = 'recipe-ingredient-row';
-
   row.innerHTML = `
     <select class="ingredient-product" aria-label="Продукт">
       <option value="">Выбери продукт</option>
     </select>
     <input class="ingredient-grams" type="number"
-      min="0.1" step="0.1" placeholder="Граммы"
-      value="${grams}">
+      min="0.1" step="0.1" placeholder="Граммы" value="${escapeHTML(grams)}">
     <button class="small-button remove-ingredient"
       type="button" aria-label="Удалить ингредиент">×</button>
   `;
 
-  const select = row.querySelector('select');
-  getAll(STORES.products).then(products => {
-    select.innerHTML = '<option value="">Выбери продукт</option>' +
-      products.map(product => `
-        <option value="${product.id}">
-          ${escapeHTML(product.name)}
-        </option>
-      `).join('');
-
-    select.value = productId;
-  });
+  $('recipeIngredients').appendChild(row);
+  const select = row.querySelector('.ingredient-product');
+  const products = await getAll(STORES.products);
+  select.innerHTML = '<option value="">Выбери продукт</option>' +
+    products.map(product => `
+      <option value="${escapeHTML(product.id)}">${escapeHTML(product.name)}</option>
+    `).join('');
+  select.value = products.some(product => product.id === productId) ? productId : '';
 
   row.addEventListener('change', updateRecipePreview);
   row.addEventListener('input', updateRecipePreview);
-
-  row.querySelector('.remove-ingredient')
-    .addEventListener('click', () => {
-      row.remove();
-      updateRecipePreview();
-    });
-
-  $('recipeIngredients').appendChild(row);
+  row.querySelector('.remove-ingredient').addEventListener('click', () => {
+    row.remove();
+    updateRecipePreview();
+  });
+  await updateRecipePreview();
+  return row;
 }
 
 async function updateRecipePreview() {
-  const rows = [...document.querySelectorAll('.recipe-ingredient-row')];
+  const revision = ++recipePreviewRevision;
+  const rows = [...$('recipeIngredients').querySelectorAll('.recipe-ingredient-row')];
   let total = emptyNutrition();
 
   for (const row of rows) {
     const productId = row.querySelector('.ingredient-product').value;
     const grams = number(row.querySelector('.ingredient-grams').value);
-    if (!productId || !grams) continue;
-
+    if (!productId || grams <= 0) continue;
     const product = await getOne(STORES.products, productId);
-    if (!product) continue;
-
-    total = addNutrition(
-      total,
-      calculateNutrition(product.nutrition, grams)
-    );
+    if (product) total = addNutrition(total, calculateNutrition(product.nutrition, grams));
   }
 
+  // Ignore stale async calculations if the user changed ingredients meanwhile.
+  if (revision !== recipePreviewRevision) return;
   const cookedWeight = number($('inputCookedWeight')?.value);
   const per100 = cookedWeight > 0
-    ? calculateNutrition(total, 100 / cookedWeight * 100)
+    ? Object.fromEntries(Object.entries(total).map(([key, value]) => [key, round(value * 100 / cookedWeight, 4)]))
     : emptyNutrition();
-
   const preview = $('recipePreview');
   if (!preview) return;
 
   preview.innerHTML = `
     <strong>Сумма ингредиентов</strong>
-    <p>
-      ${formatNumber(total.kcal)} ккал ·
-      Б ${formatNumber(total.protein)} г ·
-      Ж ${formatNumber(total.fat)} г ·
-      У ${formatNumber(total.carbs)} г
-    </p>
+    <p>${formatNumber(total.kcal)} ккал · Б ${formatNumber(total.protein)} г · Ж ${formatNumber(total.fat)} г · У ${formatNumber(total.carbs)} г</p>
     <strong>На 100 г готового блюда</strong>
-    <p>
-      ${cookedWeight > 0
-        ? `${formatNumber(total.kcal * 100 / cookedWeight)} ккал ·
-           Б ${formatNumber(total.protein * 100 / cookedWeight)} г ·
-           Ж ${formatNumber(total.fat * 100 / cookedWeight)} г ·
-           У ${formatNumber(total.carbs * 100 / cookedWeight)} г`
-        : 'Укажи итоговый вес готового блюда'}
-    </p>
+    <p>${cookedWeight > 0
+      ? `${formatNumber(per100.kcal)} ккал · Б ${formatNumber(per100.protein)} г · Ж ${formatNumber(per100.fat)} г · У ${formatNumber(per100.carbs)} г`
+      : 'Укажи итоговый вес готового блюда'}</p>
   `;
 }
 
@@ -784,12 +765,12 @@ async function saveRecipeFromForm(event) {
     return;
   }
 
-  if (!cookedWeight) {
+  if (cookedWeight <= 0) {
     showToast('Укажи вес готового блюда');
     return;
   }
 
-  const rows = [...document.querySelectorAll('.recipe-ingredient-row')];
+  const rows = [...$('recipeIngredients').querySelectorAll('.recipe-ingredient-row')];
   const ingredients = [];
   let total = emptyNutrition();
 
@@ -797,10 +778,17 @@ async function saveRecipeFromForm(event) {
     const productId = row.querySelector('.ingredient-product').value;
     const grams = number(row.querySelector('.ingredient-grams').value);
 
-    if (!productId || !grams) continue;
+    if (!productId && !row.querySelector('.ingredient-grams').value) continue;
+    if (!productId || grams <= 0) {
+      showToast('Выбери продукт и укажи его вес для каждого ингредиента');
+      return;
+    }
 
     const product = await getOne(STORES.products, productId);
-    if (!product) continue;
+    if (!product) {
+      showToast('Один из выбранных продуктов больше не существует');
+      return;
+    }
 
     const nutrition = calculateNutrition(product.nutrition, grams);
 
@@ -826,10 +814,10 @@ async function saveRecipeFromForm(event) {
     cookedWeight,
     totalNutrition: total,
     nutritionPer100: {
-      kcal: round(total.kcal * 100 / cookedWeight),
-      protein: round(total.protein * 100 / cookedWeight),
-      fat: round(total.fat * 100 / cookedWeight),
-      carbs: round(total.carbs * 100 / cookedWeight)
+      kcal: round(total.kcal * 100 / cookedWeight, 4),
+      protein: round(total.protein * 100 / cookedWeight, 4),
+      fat: round(total.fat * 100 / cookedWeight, 4),
+      carbs: round(total.carbs * 100 / cookedWeight, 4)
     },
     updatedAt: new Date().toISOString()
   };
@@ -851,16 +839,18 @@ async function editRecipe(id) {
   if (!recipe) return;
 
   editingRecipeId = id;
+  const recipeTitle = $('recipeDialog')?.querySelector('.modal-heading h2');
+  if (recipeTitle) recipeTitle.textContent = 'Изменить рецепт';
   setValue('inputRecipeName', recipe.name);
   setValue('inputCookedWeight', recipe.cookedWeight);
   $('recipeIngredients').innerHTML = '';
 
-  for (const ingredient of recipe.ingredients) {
-    createIngredientRow(ingredient.productId, ingredient.grams);
+  for (const ingredient of recipe.ingredients || []) {
+    await createIngredientRow(ingredient.productId, ingredient.grams);
   }
 
   openDialog('recipeDialog');
-  setTimeout(updateRecipePreview, 100);
+  await updateRecipePreview();
 }
 
 async function deleteRecipe(id) {
@@ -999,7 +989,7 @@ async function saveWeight(event) {
   event.preventDefault();
 
   const weight = number($('inputWeight').value);
-  const date = $('weightDate').value || currentDate;
+  const date = $('weightEntryDate')?.value || currentDate;
 
   if (weight <= 0 || weight > 500) {
     showToast('Проверь введённый вес');
@@ -1305,6 +1295,7 @@ function bindEvents() {
 
   $('createProductBtn')?.addEventListener('click', () => {
     editingProductId = null;
+    setText('productModalTitle', 'Новый продукт');
     $('productForm')?.reset();
     openDialog('productDialog');
   });
@@ -1312,11 +1303,13 @@ function bindEvents() {
   $('productForm')?.addEventListener('submit', saveProductFromForm);
   $('productSearch')?.addEventListener('input', renderProducts);
 
-  $('createRecipeBtn')?.addEventListener('click', () => {
+  $('createRecipeBtn')?.addEventListener('click', async () => {
     editingRecipeId = null;
+    const recipeTitle = $('recipeDialog')?.querySelector('.modal-heading h2');
+    if (recipeTitle) recipeTitle.textContent = 'Новый рецепт';
     $('recipeForm')?.reset();
     $('recipeIngredients').innerHTML = '';
-    createIngredientRow();
+    await createIngredientRow();
     openDialog('recipeDialog');
   });
 
@@ -1327,6 +1320,7 @@ function bindEvents() {
 
   $('addWeightBtn')?.addEventListener('click', () => {
     $('weightForm')?.reset();
+    setValue('weightEntryDate', currentDate);
     openDialog('weightDialog');
   });
 
@@ -1365,6 +1359,7 @@ function bindEvents() {
   $('quickProductBtn')?.addEventListener('click', () => {
     closeDialog('foodDialog');
     editingProductId = null;
+    setText('productModalTitle', 'Новый продукт');
     $('productForm')?.reset();
     openDialog('productDialog');
   });
@@ -1479,6 +1474,11 @@ function bindEvents() {
 
     if (target.hasAttribute('data-close-meal-goal')) {
       closeDialog('mealGoalDialog');
+    }
+
+    if (target.hasAttribute('data-close')) {
+      const dialog = target.closest('dialog');
+      if (dialog?.open) dialog.close();
     }
   });
 
