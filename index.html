@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dcecf7">
+  <title>CALORIE TRACKER</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="aurora"></div>
+  <header class="topbar glass">
+    <a class="brand" href="#" aria-label="CALORIE TRACKER">
+      <span class="brand-mark">✦</span>
+      <span><b>CALORIE</b><small>TRACKER</small></span>
+    </a>
+    <div class="top-actions">
+      <button class="icon-btn" id="backupBtn" title="Экспорт базы">⇧</button>
+      <button class="icon-btn" id="restoreBtn" title="Импорт базы">⇩</button>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">ТВОЯ ЛИЧНАЯ БАЗА ПИТАНИЯ</p>
+        <h1>Всё под <span>твоим контролем.</span></h1>
+        <p class="subhead">Создавай продукты, собирай рецепты и сохраняй собственную библиотеку питания.</p>
+      </div>
+      <div class="orb" aria-hidden="true"><span>✧</span></div>
+    </section>
+
+    <nav class="tabs glass" aria-label="Разделы">
+      <button class="tab active" data-tab="products"><span>◈</span> Продукты <em id="productCount">0</em></button>
+      <button class="tab" data-tab="recipes"><span>♨</span> Рецепты <em id="recipeCount">0</em></button>
+    </nav>
+
+    <section id="productsPanel" class="panel">
+      <div class="section-head">
+        <div><p class="eyebrow">МОЯ БИБЛИОТЕКА</p><h2>Продукты</h2></div>
+        <button class="primary-btn" id="addProductBtn"><span>＋</span> Добавить</button>
+      </div>
+      <label class="search glass"><span>⌕</span><input id="productSearch" type="search" placeholder="Найти продукт..." autocomplete="off"><kbd>/</kbd></label>
+      <div id="productList" class="item-list"></div>
+      <div id="productEmpty" class="empty glass">
+        <div class="empty-icon">◈</div><h3>Твоя база начинается здесь</h3>
+        <p>Добавь первый продукт — укажи калории и БЖУ, и он останется в твоей библиотеке.</p>
+        <button class="secondary-btn" id="emptyAddProduct">Создать продукт</button>
+      </div>
+    </section>
+
+    <section id="recipesPanel" class="panel hidden">
+      <div class="section-head">
+        <div><p class="eyebrow">ТВОИ СОБСТВЕННЫЕ БЛЮДА</p><h2>Рецепты</h2></div>
+        <button class="primary-btn" id="addRecipeBtn"><span>＋</span> Создать</button>
+      </div>
+      <label class="search glass"><span>⌕</span><input id="recipeSearch" type="search" placeholder="Найти рецепт..." autocomplete="off"><kbd>/</kbd></label>
+      <div id="recipeList" class="item-list"></div>
+      <div id="recipeEmpty" class="empty glass">
+        <div class="empty-icon">♨</div><h3>Пока нет рецептов</h3>
+        <p>Собери блюдо из продуктов своей базы. Мы автоматически рассчитаем его калорийность и БЖУ.</p>
+        <button class="secondary-btn" id="emptyAddRecipe">Создать рецепт</button>
+      </div>
+    </section>
+
+    <footer class="footer"><span class="status-dot"></span> Данные хранятся на этом устройстве <span class="footer-sep">•</span> Локальная база</footer>
+  </main>
+
+  <dialog id="productDialog" class="modal glass">
+    <form id="productForm">
+      <div class="modal-head"><div><p class="eyebrow">МОЯ БАЗА</p><h2 id="productDialogTitle">Новый продукт</h2></div><button type="button" class="close-btn" data-close>×</button></div>
+      <input type="hidden" id="productId">
+      <label class="field"><span>Название продукта</span><input id="productName" required maxlength="80" placeholder="Например, Капуста"></label>
+      <div class="field"><span>Как вводишь пищевую ценность?</span>
+        <div class="segmented"><button type="button" class="segment selected" data-mode="per100">На 100 г</button><button type="button" class="segment" data-mode="actual">На свою массу</button></div>
+      </div>
+      <div id="actualMassWrap" class="field hidden"><span>Масса, для которой указаны значения (г)</span><input id="actualMass" type="number" min="0.01" step="any" value="100"></div>
+      <div class="macro-grid">
+        <label class="field"><span>Калории, ккал</span><input id="productKcal" type="number" min="0" step="any" required placeholder="0"></label>
+        <label class="field"><span>Белки, г</span><input id="productProtein" type="number" min="0" step="any" required placeholder="0"></label>
+        <label class="field"><span>Жиры, г</span><input id="productFat" type="number" min="0" step="any" required placeholder="0"></label>
+        <label class="field"><span>Углеводы, г</span><input id="productCarbs" type="number" min="0" step="any" required placeholder="0"></label>
+      </div>
+      <p class="hint">В базе показатели будут храниться в едином формате — на 100 г. Так их можно точно пересчитывать для любой порции.</p>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close>Отмена</button><button class="primary-btn" type="submit">Сохранить продукт</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="recipeDialog" class="modal glass">
+    <form id="recipeForm">
+      <div class="modal-head"><div><p class="eyebrow">МОЯ КУЛИНАРНАЯ КНИГА</p><h2 id="recipeDialogTitle">Новый рецепт</h2></div><button type="button" class="close-btn" data-close>×</button></div>
+      <input type="hidden" id="recipeId">
+      <label class="field"><span>Название рецепта</span><input id="recipeName" required maxlength="100" placeholder="Например, Горох с капустой"></label>
+      <div class="ingredient-head"><b>Ингредиенты</b><button type="button" class="text-btn" id="addIngredientBtn">＋ Добавить ингредиент</button></div>
+      <div id="ingredientRows" class="ingredient-rows"></div>
+      <div class="recipe-totals glass-inset">
+        <div><small>Общий вес ингредиентов</small><b id="ingredientWeight">0 г</b></div>
+        <div><small>Калорийность всего</small><b id="recipeTotalKcal">0 ккал</b></div>
+      </div>
+      <label class="field"><span>Итоговый вес готового блюда (г)</span><input id="cookedWeight" type="number" min="0.01" step="any" placeholder="Оставь пустым, чтобы использовать вес ингредиентов"></label>
+      <p class="hint">Если после приготовления вес изменился (например, вода выпарилась), укажи фактический вес готового блюда. БЖУ на 100 г будут рассчитаны по нему.</p>
+      <div class="nutrition-preview">
+        <div><small>Ккал / 100 г</small><b id="previewKcal">0</b></div>
+        <div><small>Белки</small><b id="previewProtein">0 г</b></div>
+        <div><small>Жиры</small><b id="previewFat">0 г</b></div>
+        <div><small>Углеводы</small><b id="previewCarbs">0 г</b></div>
+      </div>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close>Отмена</button><button class="primary-btn" type="submit">Сохранить рецепт</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog" class="modal glass compact-modal">
+    <div id="detailContent"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
