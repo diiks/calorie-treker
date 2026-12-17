@@ -40,47 +40,7 @@
         <button id="todayBtn" class="small-button" type="button">Сегодня</button>
       </div>
 
-      <!-- МОИ НОРМЫ -->
-      <section class="glass card goals-card">
-        <div class="section-heading">
-          <h2>Мои нормы</h2>
-          <button class="icon-button" id="editGoalsBtn" aria-label="Изменить нормы" type="button">✎</button>
-        </div>
-
-        <div class="goal-calories">
-          <strong id="dailyGoalKcal">1700</strong>
-          <span>ккал / день</span>
-        </div>
-
-        <div class="goal-macros">
-          <span>Б <b id="dailyGoalProtein">—</b> г</span>
-          <span>Ж <b id="dailyGoalFat">—</b> г</span>
-          <span>У <b id="dailyGoalCarbs">—</b> г</span>
-        </div>
-      </section>
-
-      <!-- ПРИЁМЫ ПИЩИ -->
-      <section class="meals-section">
-        <div class="section-heading">
-          <h2>Приёмы пищи</h2>
-        </div>
-        <div id="mealContainer"></div>
-      </section>
-
-      <!-- ТЕКУЩИЙ ВЕС -->
-      <section class="glass card weight-card">
-        <div>
-          <span class="eyebrow">ТЕКУЩИЙ ВЕС</span>
-          <div class="weight-number">
-            <strong id="currentWeight">—</strong>
-            <span>кг</span>
-          </div>
-          <p id="weightDate">Добавь первую запись</p>
-        </div>
-        <button class="add-circle" id="addWeightBtn" aria-label="Добавить вес" type="button">+</button>
-      </section>
-
-      <!-- ИТОГИ ЗА ДЕНЬ -->
+      <!-- ТВОЙ РЕЗУЛЬТАТ (было ниже) -->
       <section class="glass card daily-card">
         <div class="section-heading">
           <div>
@@ -117,6 +77,49 @@
             <div class="mini-track"><i id="carbsProgress"></i></div>
           </div>
         </div>
+      </section>
+
+      <!-- ПРИЁМЫ ПИЩИ -->
+      <section class="meals-section">
+        <div class="section-heading meals-heading">
+          <h2>Приёмы пищи</h2>
+          <button class="secondary-button copy-day-button" id="copyPreviousDayBtn" type="button">
+            Скопировать вчерашний рацион
+          </button>
+        </div>
+        <div id="mealContainer"></div>
+      </section>
+
+      <!-- МОИ НОРМЫ (было выше) -->
+      <section class="glass card goals-card">
+        <div class="section-heading">
+          <h2>Мои нормы</h2>
+          <button class="icon-button" id="editGoalsBtn" aria-label="Изменить нормы" type="button">✎</button>
+        </div>
+
+        <div class="goal-calories">
+          <strong id="dailyGoalKcal">1700</strong>
+          <span>ккал / день</span>
+        </div>
+
+        <div class="goal-macros">
+          <span>Б <b id="dailyGoalProtein">—</b> г</span>
+          <span>Ж <b id="dailyGoalFat">—</b> г</span>
+          <span>У <b id="dailyGoalCarbs">—</b> г</span>
+        </div>
+      </section>
+
+      <!-- ТЕКУЩИЙ ВЕС -->
+      <section class="glass card weight-card">
+        <div>
+          <span class="eyebrow">ТЕКУЩИЙ ВЕС</span>
+          <div class="weight-number">
+            <strong id="currentWeight">—</strong>
+            <span>кг</span>
+          </div>
+          <p id="weightDate">Добавь первую запись</p>
+        </div>
+        <button class="add-circle" id="addWeightBtn" aria-label="Добавить вес" type="button">+</button>
       </section>
 
     </section>
