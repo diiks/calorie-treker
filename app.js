@@ -456,7 +456,6 @@ async function addDiaryEntry(food, grams, meal) {
 
   await saveSetting('recentFoods', updated);
   await renderDiary();
-  await renderHistory();
 
   showToast('Добавлено в дневник');
 }
@@ -466,7 +465,6 @@ async function deleteDiaryEntry(id) {
 
   await remove(STORES.diary, id);
   await renderDiary();
-  await renderHistory();
   showToast('Запись удалена');
 }
 
@@ -960,7 +958,7 @@ function showFoodDialog(mealId) {
   selectedFoodType = 'product';
   document.querySelectorAll('[data-food-type]').forEach(button => {
     button.classList.toggle(
-      'active',
+      'selected',
       button.dataset.foodType === selectedFoodType
     );
   });
@@ -1030,14 +1028,50 @@ async function renderStats() {
   const weightChart = $('weightChart');
 
   if (weightChart) {
-    weightChart.innerHTML = periodWeights.length
-      ? periodWeights.map(item => `
-          <div class="stat-row">
-            <span>${todayLabel(item.date)}</span>
-            <strong>${formatNumber(item.weight)} кг</strong>
-          </div>
-        `).join('')
-      : '<p>Пока нет записей о весе</p>';
+    if (!periodWeights.length) {
+      weightChart.innerHTML = '<p>Пока нет записей о весе</p>';
+    } else {
+      const values = periodWeights.map(item => number(item.weight));
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const range = Math.max(max - min, 0.5);
+      const width = 320;
+      const height = 132;
+      const padX = 12;
+      const padY = 16;
+      const points = periodWeights.map((item, index) => {
+        const x = periodWeights.length === 1
+          ? width / 2
+          : padX + index * (width - padX * 2) / (periodWeights.length - 1);
+        const y = height - padY - (number(item.weight) - min) / range * (height - padY * 2);
+        return { x, y, item };
+      });
+      const polyline = points.map(point => `${point.x},${point.y}`).join(' ');
+      const dots = points.map(point =>
+        `<circle cx="${point.x}" cy="${point.y}" r="3.5" fill="#d9fff8" stroke="#244e53" stroke-width="1.5"><title>${escapeHTML(todayLabel(point.item.date))}: ${formatNumber(point.item.weight)} кг</title></circle>`
+      ).join('');
+      const first = periodWeights[0];
+      const last = periodWeights[periodWeights.length - 1];
+      const delta = round(number(last.weight) - number(first.weight), 1);
+      const deltaLabel = delta > 0 ? `+${formatNumber(delta)}` : formatNumber(delta);
+      weightChart.innerHTML = `
+        <div class="chart-summary">
+          <strong>${formatNumber(last.weight)} кг</strong>
+          <span>${periodWeights.length > 1 ? `${deltaLabel} кг за период` : 'Первая запись'}</span>
+        </div>
+        <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="График изменения веса" style="display:block;width:100%;height:auto;overflow:visible">
+          <line x1="${padX}" y1="${height-padY}" x2="${width-padX}" y2="${height-padY}" stroke="rgba(230,255,250,.2)" stroke-width="1" />
+          <polyline points="${polyline}" fill="none" stroke="#b9fff0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          ${dots}
+        </svg>
+        <div class="chart-labels"><span>${escapeHTML(first.date)}</span><span>${escapeHTML(last.date)}</span></div>
+        <div class="chart-records">
+          ${[...periodWeights].reverse().map(item => `
+            <div class="stat-row"><span>${todayLabel(item.date)}</span><strong>${formatNumber(item.weight)} кг</strong></div>
+          `).join('')}
+        </div>
+      `;
+    }
   }
 
   const diary = await getAll(STORES.diary);
@@ -1082,63 +1116,18 @@ async function renderStats() {
   const calorieChart = $('calorieChart');
 
   if (calorieChart) {
-    calorieChart.innerHTML = periodDates.length
-      ? periodDates.map(date => `
-          <div class="stat-row">
-            <span>${todayLabel(date)}</span>
-            <strong>${formatNumber(byDate[date].kcal)} ккал</strong>
-          </div>
-        `).join('')
-      : '<p>Пока недостаточно данных</p>';
-  }
-}
-
-/* =========================================
-   HISTORY
-========================================= */
-
-async function renderHistory() {
-  const calendar = $('historyCalendar');
-  if (!calendar) return;
-
-  const diary = await getAll(STORES.diary);
-  const dates = [...new Set(diary.map(item => item.date))].sort();
-
-  calendar.innerHTML = `
-    <div class="history-date-list">
-      ${dates.reverse().map(date => `
-        <button class="list-item history-day"
-          data-history-date="${date}" type="button">
-          <span>${todayLabel(date)}</span>
-          <span>${formatNumber(
-            diary.filter(item => item.date === date)
-              .reduce((sum, item) => sum + item.nutrition.kcal, 0)
-          )} ккал</span>
-        </button>
-      `).join('')}
-    </div>
-  `;
-
-  if (!dates.length) {
-    calendar.innerHTML = '<p>История пока пуста</p>';
-  }
-
-  const details = $('historyDetails');
-  if (details) {
-    const selected = diary.filter(item => item.date === currentDate);
-
-    details.innerHTML = selected.length
-      ? selected.map(item => `
-          <div class="list-item">
-            <div>
-              <strong>${escapeHTML(item.name)}</strong>
-              <small>${formatNumber(item.grams)} г ·
-                ${formatNumber(item.nutrition.kcal)} ккал</small>
-            </div>
-            <span>${MEALS.find(m => m.id === item.meal)?.name || ''}</span>
-          </div>
-        `).join('')
-      : '<p>За этот день записей нет</p>';
+    if (!periodDates.length) {
+      calorieChart.innerHTML = '<p>Пока недостаточно данных</p>';
+    } else {
+      const maxKcal = Math.max(1, ...periodDates.map(date => number(byDate[date].kcal)));
+      calorieChart.innerHTML = periodDates.slice(-14).map(date => `
+        <div class="calorie-bar-row">
+          <span>${escapeHTML(new Date(`${date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }))}</span>
+          <div class="calorie-bar-track"><i style="width:${Math.max(0, Math.min(100, number(byDate[date].kcal) / maxKcal * 100))}%"></i></div>
+          <strong>${formatNumber(byDate[date].kcal)}</strong>
+        </div>
+      `).join('');
+    }
   }
 }
 
@@ -1170,7 +1159,6 @@ async function copyPreviousDay() {
   }
 
   await renderDiary();
-  await renderHistory();
   showToast('Рацион скопирован');
 }
 
@@ -1209,42 +1197,66 @@ async function exportData() {
 async function importData(file) {
   if (!file) return;
 
+  const MAX_BACKUP_SIZE = 20 * 1024 * 1024;
+  const required = ['products', 'recipes', 'diary', 'weights', 'settings'];
+  const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const hasId = item => isObject(item) && (typeof item.id === 'string' || typeof item.id === 'number');
+
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-
-    const required = ['products', 'recipes', 'diary', 'weights', 'settings'];
-
-    if (!required.every(key => Array.isArray(data[key]))) {
-      throw new Error('Неверная структура файла');
+    if (file.size > MAX_BACKUP_SIZE) {
+      throw new Error('Файл резервной копии слишком большой');
     }
 
+    const raw = await file.text();
+    const data = JSON.parse(raw);
+
+    if (!isObject(data) || data.app !== 'CALORIE TRACKER' || ![1].includes(Number(data.version))) {
+      throw new Error('Неизвестный формат резервной копии');
+    }
+
+    if (!required.every(key => Array.isArray(data[key]))) {
+      throw new Error('В резервной копии отсутствуют необходимые разделы');
+    }
+
+    if (!data.products.every(item => hasId(item) && typeof item.name === 'string' && isObject(item.nutrition))) {
+      throw new Error('В резервной копии есть некорректные продукты');
+    }
+    if (!data.recipes.every(item => hasId(item) && typeof item.name === 'string' && isObject(item.nutritionPer100))) {
+      throw new Error('В резервной копии есть некорректные рецепты');
+    }
+    if (!data.diary.every(item => hasId(item) && typeof item.date === 'string' && typeof item.meal === 'string' && isObject(item.nutrition))) {
+      throw new Error('В резервной копии есть некорректные записи дневника');
+    }
+    if (!data.weights.every(item => hasId(item) && typeof item.date === 'string' && Number.isFinite(Number(item.weight)))) {
+      throw new Error('В резервной копии есть некорректные записи веса');
+    }
+    if (!data.settings.every(item => isObject(item) && typeof item.key === 'string' && Object.prototype.hasOwnProperty.call(item, 'value'))) {
+      throw new Error('В резервной копии есть некорректные настройки');
+    }
+
+    const totalRecords = required.reduce((sum, key) => sum + data[key].length, 0);
+    if (totalRecords > 100000) throw new Error('Слишком много записей в резервной копии');
+
     if (!confirm(
-      'Импортировать резервную копию? Совпадающие записи будут обновлены.'
+      `В резервной копии найдено записей: ${totalRecords}. Импорт добавит их и обновит записи с совпадающими ID. Остальные данные на устройстве сохранятся. Продолжить?`
     )) return;
 
-    const stores = required;
-
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(stores, 'readwrite');
-
-      for (const storeName of stores) {
+      const tx = db.transaction(required, 'readwrite');
+      for (const storeName of required) {
         const store = tx.objectStore(storeName);
-        for (const item of data[storeName]) {
-          store.put(item);
-        }
+        for (const item of data[storeName]) store.put(item);
       }
-
       tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error || new Error('Ошибка записи базы данных'));
+      tx.onabort = () => reject(tx.error || new Error('Импорт отменён базой данных'));
     });
 
     await initializeApp();
     showToast('Данные восстановлены');
   } catch (error) {
-    console.error(error);
-    showToast('Не удалось прочитать резервную копию');
+    console.error('Ошибка импорта резервной копии:', error);
+    showToast(error.message || 'Не удалось прочитать резервную копию');
   }
 }
 
@@ -1264,7 +1276,6 @@ function showPage(pageId) {
   if (pageId === 'productsPage') renderProducts();
   if (pageId === 'recipesPage') renderRecipes();
   if (pageId === 'statsPage') renderStats();
-  if (pageId === 'historyPage') renderHistory();
 }
 
 /* =========================================
@@ -1381,14 +1392,12 @@ function bindEvents() {
   $('todayBtn')?.addEventListener('click', () => {
     currentDate = dateKey(new Date());
     renderDiary();
-    renderHistory();
   });
 
   $('diaryDate')?.addEventListener('change', event => {
     if (!event.target.value) return;
     currentDate = event.target.value;
     renderDiary();
-    renderHistory();
   });
 
   document.querySelectorAll('[data-page]').forEach(button => {
@@ -1413,7 +1422,7 @@ function bindEvents() {
       selectedFoodType = target.dataset.foodType;
       document.querySelectorAll('[data-food-type]').forEach(button => {
         button.classList.toggle(
-          'active',
+          'selected',
           button.dataset.foodType === selectedFoodType
         );
       });
@@ -1466,12 +1475,6 @@ function bindEvents() {
       deleteDiaryEntry(target.dataset.id);
     }
 
-    if (target.dataset.historyDate) {
-      currentDate = target.dataset.historyDate;
-      renderHistory();
-      renderDiary();
-    }
-
     if (target.hasAttribute('data-close-meal-goal')) {
       closeDialog('mealGoalDialog');
     }
@@ -1503,7 +1506,6 @@ function changeDate(offset) {
   date.setDate(date.getDate() + offset);
   currentDate = dateKey(date);
   renderDiary();
-  renderHistory();
 }
 
 /* =========================================
@@ -1518,8 +1520,7 @@ async function initializeApp() {
     renderProducts(),
     renderRecipes(),
     renderWeight(),
-    renderStats(),
-    renderHistory()
+    renderStats()
   ]);
 }
 
