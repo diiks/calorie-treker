@@ -773,3 +773,9 @@ input::placeholder {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Utility class used by dynamic empty states. */
+.hidden {
+  display: none !important;
+}

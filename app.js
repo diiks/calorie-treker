@@ -24,6 +24,7 @@ let editingProductId = null;
 let editingRecipeId = null;
 let recipeRows = [];
 let toastTimer = null;
+let selectedStatsPeriod = 7;
 
 const MEALS = [
   { id: 'breakfast', name: 'Завтрак' },
@@ -307,11 +308,11 @@ function showToast(message) {
   if (!element) return;
 
   element.textContent = message;
-  element.classList.add('visible');
+  element.classList.add('show');
 
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    element.classList.remove('visible');
+    element.classList.remove('show');
   }, 2500);
 }
 
@@ -337,18 +338,21 @@ async function getDailyTotals(date = currentDate) {
 }
 
 async function renderDiary() {
-  setText('diaryDate', todayLabel(currentDate));
+  setValue('diaryDate', currentDate);
 
   const items = await diaryForDate();
   const total = await getDailyTotals();
 
   setText('eatenKcal', formatNumber(total.kcal));
   setText('goalKcal', formatNumber(goals.kcal));
-  setText('remainingKcal', formatNumber(goals.kcal - total.kcal));
+  const remaining = round(number(goals.kcal) - total.kcal);
+  setText('remainingKcal', remaining >= 0
+    ? `Осталось ${formatNumber(remaining)} ккал`
+    : `Превышение на ${formatNumber(Math.abs(remaining))} ккал`);
 
-  setText('eatenProtein', formatNumber(total.protein));
-  setText('eatenFat', formatNumber(total.fat));
-  setText('eatenCarbs', formatNumber(total.carbs));
+  setText('eatenProtein', `${formatNumber(total.protein)} / ${formatNumber(goals.protein)} г`);
+  setText('eatenFat', `${formatNumber(total.fat)} / ${formatNumber(goals.fat)} г`);
+  setText('eatenCarbs', `${formatNumber(total.carbs)} / ${formatNumber(goals.carbs)} г`);
 
   updateProgress('dailyProgress', total.kcal, goals.kcal);
   updateProgress('proteinProgress', total.protein, goals.protein);
@@ -566,7 +570,9 @@ async function renderProducts() {
           ${product.favorite ? '★' : '☆'}
         </button>
         <button class="small-button edit-product"
-          data-edit-product="${product.id}" type="button">Изменить</button>
+          data-edit-product="${escapeHTML(product.id)}" type="button">Изменить</button>
+        <button class="small-button delete-product"
+          data-delete-product="${escapeHTML(product.id)}" type="button">×</button>
         <button class="small-button add-product"
           data-pick-product="${product.id}" type="button">+</button>
       </div>
@@ -672,7 +678,9 @@ async function renderRecipes() {
       </div>
       <div class="item-actions">
         <button class="small-button edit-recipe"
-          data-edit-recipe="${recipe.id}" type="button">Изменить</button>
+          data-edit-recipe="${escapeHTML(recipe.id)}" type="button">Изменить</button>
+        <button class="small-button delete-recipe"
+          data-delete-recipe="${escapeHTML(recipe.id)}" type="button">×</button>
         <button class="small-button add-recipe"
           data-pick-recipe="${recipe.id}" type="button">+</button>
       </div>
@@ -923,6 +931,8 @@ async function chooseFood(id) {
 
   setText('selectedFoodInfo', food.name);
   setValue('foodAmount', 100);
+  const confirmButton = $('addFoodConfirm');
+  if (confirmButton) confirmButton.disabled = false;
   updateFoodPreview();
 }
 
@@ -945,6 +955,9 @@ function updateFoodPreview() {
 function showFoodDialog(mealId) {
   selectedFood = null;
   window.activeMeal = mealId;
+  const confirmButton = $('addFoodConfirm');
+  if (confirmButton) confirmButton.disabled = true;
+  setText('foodPreview', '');
 
   setText('foodModalTitle',
     `Добавить в ${MEALS.find(m => m.id === mealId)?.name || 'дневник'}`);
@@ -976,11 +989,10 @@ async function renderWeight() {
 
   const latest = records[0];
 
-  setText('currentWeight', latest
-    ? `${formatNumber(latest.weight)} кг`
-    : '— кг');
-
-  setValue('weightDate', currentDate);
+  setText('currentWeight', latest ? formatNumber(latest.weight) : '—');
+  setText('weightDate', latest
+    ? `Последняя запись: ${todayLabel(latest.date)}`
+    : 'Добавь первую запись');
 }
 
 async function saveWeight(event) {
@@ -1017,11 +1029,19 @@ async function renderStats() {
   const weights = await getAll(STORES.weights);
   weights.sort((a, b) => a.date.localeCompare(b.date));
 
+  const statsEnd = new Date(`${currentDate}T12:00:00`);
+  const statsStart = new Date(statsEnd);
+  statsStart.setDate(statsStart.getDate() - selectedStatsPeriod + 1);
+  const statsStartKey = dateKey(statsStart);
+  const periodWeights = weights.filter(item =>
+    item.date >= statsStartKey && item.date <= currentDate
+  );
+
   const weightChart = $('weightChart');
 
   if (weightChart) {
-    weightChart.innerHTML = weights.length
-      ? weights.slice(-12).map(item => `
+    weightChart.innerHTML = periodWeights.length
+      ? periodWeights.map(item => `
           <div class="stat-row">
             <span>${todayLabel(item.date)}</span>
             <strong>${formatNumber(item.weight)} кг</strong>
@@ -1039,16 +1059,18 @@ async function renderStats() {
   });
 
   const dates = Object.keys(byDate).sort();
-  const lastSeven = dates.slice(-7);
+  const periodDates = dates.filter(date =>
+    date >= statsStartKey && date <= currentDate
+  );
 
-  const averages = lastSeven.reduce((sum, date) =>
+  const averages = periodDates.reduce((sum, date) =>
     addNutrition(sum, byDate[date]), emptyNutrition());
 
-  if (lastSeven.length) {
-    averages.kcal = round(averages.kcal / lastSeven.length);
-    averages.protein = round(averages.protein / lastSeven.length);
-    averages.fat = round(averages.fat / lastSeven.length);
-    averages.carbs = round(averages.carbs / lastSeven.length);
+  if (periodDates.length) {
+    averages.kcal = round(averages.kcal / periodDates.length);
+    averages.protein = round(averages.protein / periodDates.length);
+    averages.fat = round(averages.fat / periodDates.length);
+    averages.carbs = round(averages.carbs / periodDates.length);
   }
 
   const stats = $('nutritionStats');
@@ -1063,15 +1085,15 @@ async function renderStats() {
         <strong>${formatNumber(averages.fat)} г</strong></div>
       <div class="stat-row"><span>Углеводы</span>
         <strong>${formatNumber(averages.carbs)} г</strong></div>
-      <small>Среднее по ${lastSeven.length} дням с записями</small>
+      <small>Среднее по ${periodDates.length} дням с записями</small>
     `;
   }
 
   const calorieChart = $('calorieChart');
 
   if (calorieChart) {
-    calorieChart.innerHTML = lastSeven.length
-      ? lastSeven.map(date => `
+    calorieChart.innerHTML = periodDates.length
+      ? periodDates.map(date => `
           <div class="stat-row">
             <span>${todayLabel(date)}</span>
             <strong>${formatNumber(byDate[date].kcal)} ккал</strong>
@@ -1190,7 +1212,7 @@ async function exportData() {
   link.download = `calorie-tracker-backup-${currentDate}.json`;
   link.click();
 
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('Резервная копия создана');
 }
 
@@ -1304,11 +1326,21 @@ function bindEvents() {
   $('recipeSearch')?.addEventListener('input', renderRecipes);
 
   $('addWeightBtn')?.addEventListener('click', () => {
-    setValue('weightDate', currentDate);
+    $('weightForm')?.reset();
     openDialog('weightDialog');
   });
 
   $('weightForm')?.addEventListener('submit', saveWeight);
+
+  document.querySelectorAll('[data-period]').forEach(button => {
+    button.addEventListener('click', () => {
+      selectedStatsPeriod = Number(button.dataset.period) || 7;
+      document.querySelectorAll('[data-period]').forEach(item => {
+        item.classList.toggle('selected', item === button);
+      });
+      renderStats();
+    });
+  });
 
   $('foodSearch')?.addEventListener('input', renderFoodPicker);
   $('foodAmount')?.addEventListener('input', updateFoodPreview);
@@ -1354,6 +1386,14 @@ function bindEvents() {
   $('todayBtn')?.addEventListener('click', () => {
     currentDate = dateKey(new Date());
     renderDiary();
+    renderHistory();
+  });
+
+  $('diaryDate')?.addEventListener('change', event => {
+    if (!event.target.value) return;
+    currentDate = event.target.value;
+    renderDiary();
+    renderHistory();
   });
 
   document.querySelectorAll('[data-page]').forEach(button => {
@@ -1384,7 +1424,10 @@ function bindEvents() {
       });
 
       selectedFood = null;
+      const confirmButton = $('addFoodConfirm');
+      if (confirmButton) confirmButton.disabled = true;
       setText('selectedFoodInfo', 'Выбери продукт или рецепт');
+      setText('foodPreview', '');
       renderFoodPicker();
     }
 
@@ -1445,11 +1488,8 @@ function bindEvents() {
   copyButton.textContent = 'Скопировать вчерашний рацион';
   copyButton.addEventListener('click', copyPreviousDay);
 
-  const diaryPage = $('diaryPage');
-  if (diaryPage) {
-    const heading = diaryPage.querySelector('.page-heading');
-    if (heading) heading.appendChild(copyButton);
-  }
+  const mealHeading = $('diaryPage')?.querySelector('.meals-section .section-heading');
+  if (mealHeading) mealHeading.appendChild(copyButton);
 
   document.querySelectorAll('dialog').forEach(dialog => {
     dialog.addEventListener('click', event => {
