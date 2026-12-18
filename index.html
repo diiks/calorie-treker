@@ -40,7 +40,7 @@
         <button id="todayBtn" class="small-button" type="button">Сегодня</button>
       </div>
 
-      <!-- ТВОЙ РЕЗУЛЬТАТ С КРУГОВЫМ ПРОГРЕССОМ -->
+      <!-- ТВОЙ РЕЗУЛЬТАТ -->
       <section class="glass card daily-card">
         <div class="section-heading">
           <div>
@@ -197,7 +197,6 @@
 
   </main>
 
-  <!-- НИЖНЯЯ НАВИГАЦИЯ -->
   <nav class="bottom-nav glass" aria-label="Основная навигация">
 
     <button class="nav-item active" data-page="diaryPage" type="button" aria-label="Дневник">
@@ -242,10 +241,10 @@
       <h2>Мои нормы</h2>
       <button type="button" class="close-button" data-close>×</button>
     </div>
-    <label>Калории в день<input id="inputGoalKcal" type="number" min="0" step="any"></label>
-    <label>Белки, г<input id="inputGoalProtein" type="number" min="0" step="any"></label>
-    <label>Жиры, г<input id="inputGoalFat" type="number" min="0" step="any"></label>
-    <label>Углеводы, г<input id="inputGoalCarbs" type="number" min="0" step="any"></label>
+    <label>Калории в день<input id="inputGoalKcal" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Белки, г<input id="inputGoalProtein" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Жиры, г<input id="inputGoalFat" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Углеводы, г<input id="inputGoalCarbs" type="number" inputmode="decimal" min="0" step="any"></label>
     <button class="primary-button" type="submit">Сохранить</button>
   </form>
 </dialog>
@@ -258,7 +257,7 @@
       <button type="button" class="close-button" data-close>×</button>
     </div>
     <label>Дата<input id="weightEntryDate" type="date" required></label>
-    <label>Вес, кг<input id="inputWeight" type="number" min="0.1" max="500" step="0.1" required></label>
+    <label>Вес, кг<input id="inputWeight" type="number" inputmode="decimal" min="0.1" max="500" step="0.1" required></label>
     <button class="primary-button" type="submit">Сохранить</button>
   </form>
 </dialog>
@@ -272,10 +271,10 @@
     </div>
     <label>Название<input id="inputProductName" required maxlength="100"></label>
     <p class="form-hint">Укажи пищевую ценность на 100 граммов.</p>
-    <label>Калории<input id="inputProductKcal" type="number" min="0" step="any" required></label>
-    <label>Белки, г<input id="inputProductProtein" type="number" min="0" step="any" required></label>
-    <label>Жиры, г<input id="inputProductFat" type="number" min="0" step="any" required></label>
-    <label>Углеводы, г<input id="inputProductCarbs" type="number" min="0" step="any" required></label>
+    <label>Калории<input id="inputProductKcal" type="number" inputmode="decimal" min="0" step="any" required></label>
+    <label>Белки, г<input id="inputProductProtein" type="number" inputmode="decimal" min="0" step="any" required></label>
+    <label>Жиры, г<input id="inputProductFat" type="number" inputmode="decimal" min="0" step="any" required></label>
+    <label>Углеводы, г<input id="inputProductCarbs" type="number" inputmode="decimal" min="0" step="any" required></label>
     <button class="primary-button" type="submit">Сохранить продукт</button>
   </form>
 </dialog>
@@ -291,7 +290,7 @@
     <h3>Ингредиенты</h3>
     <div id="recipeIngredients"></div>
     <button type="button" class="secondary-button" id="addIngredientBtn">＋ Добавить ингредиент</button>
-    <label>Фактический вес готового блюда, г<input id="inputCookedWeight" type="number" min="0.01" step="any" required></label>
+    <label>Фактический вес готового блюда, г<input id="inputCookedWeight" type="number" inputmode="decimal" min="0.01" step="any" required></label>
     <div id="recipePreview" class="glass card"></div>
     <button class="primary-button" type="submit">Сохранить рецепт</button>
   </form>
@@ -311,7 +310,7 @@
   <div id="foodPickerList"></div>
   <button class="secondary-button" id="quickProductBtn" type="button">＋ Создать продукт</button>
   <div id="selectedFoodInfo"></div>
-  <label>Количество, грамм<input id="foodAmount" type="number" min="0.01" step="any" value="100"></label>
+  <label>Количество, грамм<input id="foodAmount" type="number" inputmode="decimal" min="0.01" step="any" value="100"></label>
   <div id="foodPreview"></div>
   <button class="primary-button" id="addFoodConfirm" type="button" disabled>Добавить в дневник</button>
 </dialog>
