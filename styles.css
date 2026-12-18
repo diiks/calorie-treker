@@ -105,40 +105,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   backdrop-filter: blur(22px) saturate(150%);
 }
 
-.topbar {
-  height: 58px;
-  border-radius: 19px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 15px;
-  margin-bottom: 20px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 850;
-  letter-spacing: 2.4px;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 35px;
-  height: 35px;
-  border-radius: 12px;
-  color: #0d1b2a;
-  font-size: 18px;
-  font-weight: 900;
-  background: linear-gradient(145deg, #d6fffa, #6fc9c0);
-  border: 1px solid rgba(0, 0, 0, .25);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .8),
-    0 4px 12px rgba(0, 0, 0, .2);
-}
+.topbar { display: none; }
 
 .icon-button {
   width: 42px;
@@ -545,6 +512,9 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   color: #e0fffa;
   border: 1px solid var(--border);
   font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ПОИСК И СПИСКИ */
@@ -588,6 +558,16 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
 
 .item-actions button { min-height: 34px; }
 
+.small-button.add-product,
+.small-button.add-recipe {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
 .empty-state {
   text-align: center;
   padding: 35px 15px;
@@ -615,6 +595,16 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   color: var(--text);
   background: rgba(0, 15, 30, .45);
   border: 1px solid var(--border);
+}
+
+.cooked-weight-row {
+  display: grid;
+  gap: 8px;
+}
+
+.cooked-weight-row .secondary-button {
+  min-height: 44px;
+  margin-bottom: 0;
 }
 
 .food-choice { margin-bottom: 8px; cursor: pointer; }
