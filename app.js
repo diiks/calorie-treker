@@ -1401,20 +1401,6 @@ function bindEvents() {
   $('productForm')?.addEventListener('submit', saveProductFromForm);
   $('productSearch')?.addEventListener('input', renderProducts);
 
-  $('allProductsBtn')?.addEventListener('click', () => {
-    productsFilter = 'all';
-    $('allProductsBtn')?.classList.add('active');
-    $('favProductsBtn')?.classList.remove('active');
-    renderProducts();
-  });
-
-  $('favProductsBtn')?.addEventListener('click', () => {
-    productsFilter = 'fav';
-    $('favProductsBtn')?.classList.add('active');
-    $('allProductsBtn')?.classList.remove('active');
-    renderProducts();
-  });
-
   $('createRecipeBtn')?.addEventListener('click', async () => {
     editingRecipeId = null;
     const recipeTitle = $('recipeDialog')?.querySelector('.modal-heading h2');
@@ -1429,20 +1415,6 @@ function bindEvents() {
   $('addIngredientBtn')?.addEventListener('click', () => createIngredientRow());
   $('inputCookedWeight')?.addEventListener('input', updateRecipePreview);
   $('recipeSearch')?.addEventListener('input', renderRecipes);
-
-  $('allRecipesBtn')?.addEventListener('click', () => {
-    recipesFilter = 'all';
-    $('allRecipesBtn')?.classList.add('active');
-    $('favRecipesBtn')?.classList.remove('active');
-    renderRecipes();
-  });
-
-  $('favRecipesBtn')?.addEventListener('click', () => {
-    recipesFilter = 'fav';
-    $('favRecipesBtn')?.classList.add('active');
-    $('allRecipesBtn')?.classList.remove('active');
-    renderRecipes();
-  });
 
   $('sumIngredientsBtn')?.addEventListener('click', () => {
     const rows = [...$('recipeIngredients').querySelectorAll('.recipe-ingredient-row')];
@@ -1540,6 +1512,38 @@ function bindEvents() {
   document.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target) return;
+
+    if (target.id === 'allProductsBtn') {
+      productsFilter = 'all';
+      target.classList.add('active');
+      $('favProductsBtn')?.classList.remove('active');
+      renderProducts();
+      return;
+    }
+
+    if (target.id === 'favProductsBtn') {
+      productsFilter = 'fav';
+      target.classList.add('active');
+      $('allProductsBtn')?.classList.remove('active');
+      renderProducts();
+      return;
+    }
+
+    if (target.id === 'allRecipesBtn') {
+      recipesFilter = 'all';
+      target.classList.add('active');
+      $('favRecipesBtn')?.classList.remove('active');
+      renderRecipes();
+      return;
+    }
+
+    if (target.id === 'favRecipesBtn') {
+      recipesFilter = 'fav';
+      target.classList.add('active');
+      $('allRecipesBtn')?.classList.remove('active');
+      renderRecipes();
+      return;
+    }
 
     if (target.dataset.addMeal) {
       showFoodDialog(target.dataset.addMeal);
