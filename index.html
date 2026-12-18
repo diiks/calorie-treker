@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#365f68">
+  <meta name="theme-color" content="#0d1b2a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="CALORIE">
@@ -15,8 +15,8 @@
 </head>
 <body>
 
-<div class="ambient ambient-one"></div>
-<div class="ambient ambient-two"></div>
+<div class="bg-image"></div>
+<div class="bg-overlay"></div>
 
 <div class="app">
 
@@ -40,7 +40,7 @@
         <button id="todayBtn" class="small-button" type="button">Сегодня</button>
       </div>
 
-      <!-- ТВОЙ РЕЗУЛЬТАТ (было ниже) -->
+      <!-- ТВОЙ РЕЗУЛЬТАТ С КРУГОВЫМ ПРОГРЕССОМ -->
       <section class="glass card daily-card">
         <div class="section-heading">
           <div>
@@ -49,32 +49,43 @@
           </div>
         </div>
 
-        <div class="daily-numbers">
-          <strong id="eatenKcal">0</strong>
-          <span>/ <span id="goalKcal">1700</span> ккал</span>
-        </div>
-
-        <div class="progress-track">
-          <div class="progress-fill" id="dailyProgress"></div>
-        </div>
-
-        <p id="remainingKcal">Осталось 1700 ккал</p>
-
-        <div class="macro-cards">
-          <div class="macro-card">
-            <span>Белки</span>
-            <strong id="eatenProtein">0 / 0 г</strong>
-            <div class="mini-track"><i id="proteinProgress"></i></div>
+        <div class="daily-main">
+          <div class="ring-wrap">
+            <svg class="progress-ring" viewBox="0 0 120 120" role="img" aria-label="Прогресс калорий">
+              <defs>
+                <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#7fe7e0"/>
+                  <stop offset="100%" stop-color="#3ba7c9"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="60" cy="60" r="52"/>
+              <circle class="ring-fill" id="dailyRing" cx="60" cy="60" r="52"/>
+            </svg>
+            <div class="ring-center">
+              <strong id="eatenKcal">0</strong>
+              <span>/ <span id="goalKcal">1700</span></span>
+            </div>
           </div>
-          <div class="macro-card">
-            <span>Жиры</span>
-            <strong id="eatenFat">0 / 0 г</strong>
-            <div class="mini-track"><i id="fatProgress"></i></div>
-          </div>
-          <div class="macro-card">
-            <span>Углеводы</span>
-            <strong id="eatenCarbs">0 / 0 г</strong>
-            <div class="mini-track"><i id="carbsProgress"></i></div>
+
+          <div class="daily-info">
+            <p id="remainingKcal">Осталось 1700 ккал</p>
+            <div class="macro-cards">
+              <div class="macro-card">
+                <span>Белки</span>
+                <strong id="eatenProtein">0 / 0 г</strong>
+                <div class="mini-track"><i id="proteinProgress"></i></div>
+              </div>
+              <div class="macro-card">
+                <span>Жиры</span>
+                <strong id="eatenFat">0 / 0 г</strong>
+                <div class="mini-track"><i id="fatProgress"></i></div>
+              </div>
+              <div class="macro-card">
+                <span>Углеводы</span>
+                <strong id="eatenCarbs">0 / 0 г</strong>
+                <div class="mini-track"><i id="carbsProgress"></i></div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -90,7 +101,7 @@
         <div id="mealContainer"></div>
       </section>
 
-      <!-- МОИ НОРМЫ (было выше) -->
+      <!-- МОИ НОРМЫ -->
       <section class="glass card goals-card">
         <div class="section-heading">
           <h2>Мои нормы</h2>
