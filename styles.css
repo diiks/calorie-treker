@@ -378,7 +378,7 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   font-size: 12px;
 }
 
-/* ПЛЮС У ВЕСА — ровно по центру */
+/* ПЛЮС У ВЕСА */
 .add-circle {
   width: 47px;
   height: 47px;
@@ -476,7 +476,7 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
 .food-row-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .food-row-info small { color: var(--muted); font-size: 12px; }
 
-/* КРЕСТИК У ЕДЫ — ровно по центру */
+/* КРЕСТИК У ЕДЫ */
 .food-row-delete {
   flex: 0 0 30px;
   width: 30px;
@@ -600,13 +600,41 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
 .item-actions .small-button.delete-product,
 .item-actions .small-button.delete-recipe,
 .item-actions .small-button.add-product,
-.item-actions .small-button.add-recipe {
+.item-actions .small-button.add-recipe,
+.item-actions .small-button.favourite-button {
   width: 34px;
   min-width: 34px;
   height: 34px;
   padding: 0;
   font-size: 18px;
   line-height: 1;
+}
+
+/* КНОПКИ-ФИЛЬТРЫ */
+.list-filter-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filter-chip {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  background: rgba(0, 15, 30, .35);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-chip.active {
+  color: #f0fffc;
+  background: rgba(158, 232, 220, .22);
+  border-color: rgba(158, 232, 220, .35);
 }
 
 .empty-state {
