@@ -397,6 +397,16 @@ async function renderDiary() {
 }
 
 function updateProgress(id, value, target) {
+  if (id === 'dailyProgress') {
+    const ring = document.getElementById('dailyRing');
+    if (!ring) return;
+    const circumference = 2 * Math.PI * 52;
+    const p = percent(value, target);
+    ring.style.strokeDasharray = `${circumference}`;
+    ring.style.strokeDashoffset = `${circumference - (p / 100) * circumference}`;
+    return;
+  }
+
   const element = $(id);
   if (!element) return;
 
