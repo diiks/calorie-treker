@@ -121,6 +121,39 @@ function percent(value, goal) {
 }
 
 /* =========================================
+   ПЕРЕСЧЁТ РЕЦЕПТА
+========================================= */
+
+async function recalculateRecipeNutrition(recipe) {
+  if (!recipe || !Array.isArray(recipe.ingredients)) return recipe;
+
+  let total = emptyNutrition();
+
+  for (const ingredient of recipe.ingredients) {
+    const product = await getOne(STORES.products, ingredient.productId);
+    if (product) {
+      const nutrition = calculateNutrition(product.nutrition, ingredient.grams);
+      total = addNutrition(total, nutrition);
+      ingredient.nutrition = nutrition;
+      ingredient.name = product.name;
+    }
+  }
+
+  recipe.totalNutrition = total;
+  const cookedWeight = number(recipe.cookedWeight);
+  recipe.nutritionPer100 = cookedWeight > 0
+    ? {
+        kcal: round(total.kcal * 100 / cookedWeight, 4),
+        protein: round(total.protein * 100 / cookedWeight, 4),
+        fat: round(total.fat * 100 / cookedWeight, 4),
+        carbs: round(total.carbs * 100 / cookedWeight, 4)
+      }
+    : emptyNutrition();
+
+  return recipe;
+}
+
+/* =========================================
    INDEXED DB
 ========================================= */
 
@@ -835,6 +868,8 @@ async function editRecipe(id) {
   const recipe = await getOne(STORES.recipes, id);
   if (!recipe) return;
 
+  await recalculateRecipeNutrition(recipe);
+
   editingRecipeId = id;
   const recipeTitle = $('recipeDialog')?.querySelector('.modal-heading h2');
   if (recipeTitle) recipeTitle.textContent = 'Изменить рецепт';
@@ -906,6 +941,10 @@ async function renderFoodPicker() {
 async function chooseFood(id) {
   const food = await getFoodById(selectedFoodType, id);
   if (!food) return;
+
+  if (selectedFoodType === 'recipe') {
+    await recalculateRecipeNutrition(food);
+  }
 
   selectedFood = {
     id: food.id,
