@@ -138,6 +138,11 @@
         <button class="primary-button" id="createProductBtn" type="button">＋ Добавить</button>
       </div>
 
+      <div class="list-filter-row">
+        <button class="filter-chip active" id="allProductsBtn" type="button">Все</button>
+        <button class="filter-chip" id="favProductsBtn" type="button">★ Избранное</button>
+      </div>
+
       <input class="search-input" id="productSearch" type="search" placeholder="Поиск продуктов...">
       <div id="productsList" class="list-container"></div>
       <div id="productsEmpty" class="empty-state">Здесь появятся твои продукты</div>
@@ -151,6 +156,11 @@
           <h1>Рецепты</h1>
         </div>
         <button class="primary-button" id="createRecipeBtn" type="button">＋ Создать</button>
+      </div>
+
+      <div class="list-filter-row">
+        <button class="filter-chip active" id="allRecipesBtn" type="button">Все</button>
+        <button class="filter-chip" id="favRecipesBtn" type="button">★ Избранное</button>
       </div>
 
       <input class="search-input" id="recipeSearch" type="search" placeholder="Поиск рецептов...">
@@ -302,17 +312,21 @@
     <h2 id="foodModalTitle">Добавить еду</h2>
     <button type="button" class="close-button" data-close>×</button>
   </div>
+
   <div class="period-switch">
     <button class="selected" data-food-type="product" type="button">Продукты</button>
     <button data-food-type="recipe" type="button">Рецепты</button>
   </div>
-  <input id="foodSearch" class="search-input" placeholder="Найти продукт или рецепт...">
-  <div id="foodPickerList"></div>
-  <button class="secondary-button" id="quickProductBtn" type="button">＋ Создать продукт</button>
+
+  <!-- ВЫБРАННЫЙ ПРОДУКТ + КОЛИЧЕСТВО + ПРЕДПРОСМОТР (ТЕПЕРЬ СВЕРХУ) -->
   <div id="selectedFoodInfo"></div>
   <label>Количество, грамм<input id="foodAmount" type="number" inputmode="decimal" min="0.01" step="any" value="100"></label>
   <div id="foodPreview"></div>
   <button class="primary-button" id="addFoodConfirm" type="button" disabled>Добавить в дневник</button>
+
+  <input id="foodSearch" class="search-input" placeholder="Найти продукт или рецепт...">
+  <div id="foodPickerList"></div>
+  <button class="secondary-button" id="quickProductBtn" type="button">＋ Создать продукт</button>
 </dialog>
 
 <!-- НАСТРОЙКИ (экспорт/импорт) -->
