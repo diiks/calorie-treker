@@ -20,14 +20,6 @@
 
 <div class="app">
 
-  <header class="topbar glass">
-    <div class="brand">
-      <span class="brand-mark">C</span>
-      <span>CALORIE</span>
-    </div>
-    <button class="icon-button" id="settingsBtn" aria-label="Настройки">⚙</button>
-  </header>
-
   <main id="mainContent">
 
     <!-- ДНЕВНИК -->
@@ -38,6 +30,7 @@
         <input type="date" id="diaryDate" aria-label="Дата дневника">
         <button id="nextDate" class="icon-button" type="button" aria-label="Следующий день">›</button>
         <button id="todayBtn" class="small-button" type="button">Сегодня</button>
+        <button id="settingsBtn" class="icon-button" aria-label="Настройки" type="button">⚙</button>
       </div>
 
       <!-- ТВОЙ РЕЗУЛЬТАТ -->
@@ -290,7 +283,14 @@
     <h3>Ингредиенты</h3>
     <div id="recipeIngredients"></div>
     <button type="button" class="secondary-button" id="addIngredientBtn">＋ Добавить ингредиент</button>
-    <label>Фактический вес готового блюда, г<input id="inputCookedWeight" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+
+    <div class="cooked-weight-row">
+      <label>Фактический вес готового блюда, г
+        <input id="inputCookedWeight" type="number" inputmode="decimal" min="0.01" step="any" required>
+      </label>
+      <button type="button" class="secondary-button" id="sumIngredientsBtn">Сумма ингредиентов</button>
+    </div>
+
     <div id="recipePreview" class="glass card"></div>
     <button class="primary-button" type="submit">Сохранить рецепт</button>
   </form>
@@ -315,7 +315,7 @@
   <button class="primary-button" id="addFoodConfirm" type="button" disabled>Добавить в дневник</button>
 </dialog>
 
-<!-- НАСТРОЙКИ -->
+<!-- НАСТРОЙКИ (экспорт/импорт) -->
 <dialog id="settingsDialog" class="modal glass">
   <div class="modal-heading">
     <h2>Настройки</h2>
