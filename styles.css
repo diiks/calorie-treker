@@ -124,7 +124,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   transition: background .2s, transform .2s;
 }
 
-.icon-button:active, .primary-button:active, .secondary-button:active, .add-circle:active {
+.icon-button:active, .primary-button:active, .secondary-button:active {
   transform: scale(.96);
 }
 
@@ -179,6 +179,9 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
     inset 0 1px 0 rgba(255, 255, 255, .8),
     0 5px 18px rgba(0, 10, 20, .25);
   transition: transform .18s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .secondary-button {
@@ -191,6 +194,9 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   background: rgba(150, 223, 213, .14);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* КРУГОВОЙ ПРОГРЕСС */
@@ -343,6 +349,12 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+}
+
+.weight-card > div:first-child {
+  min-width: 0;
+  flex: 1;
 }
 
 .weight-number {
@@ -366,13 +378,18 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   font-size: 12px;
 }
 
+/* ПЛЮС У ВЕСА — ровно по центру */
 .add-circle {
-  position: relative;
-  z-index: 1;
   width: 47px;
   height: 47px;
   flex: 0 0 47px;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
   color: #0d1b2a;
   font-size: 29px;
   font-weight: 400;
@@ -381,7 +398,10 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .8),
     0 5px 16px rgba(0, 0, 0, .22);
+  transition: transform .15s;
 }
+
+.add-circle:active { transform: scale(.94); }
 
 /* ПРИЁМЫ ПИЩИ */
 .meals-section { margin-top: 23px; }
@@ -456,20 +476,28 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
 .food-row-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .food-row-info small { color: var(--muted); font-size: 12px; }
 
+/* КРЕСТИК У ЕДЫ — ровно по центру */
 .food-row-delete {
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
   min-height: 0;
+  padding: 0;
+  margin: 0;
+  align-self: center;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 18px;
   line-height: 1;
   color: #cfe9e7;
   background: rgba(0, 10, 20, .35);
   border: 1px solid var(--border);
+  transition: transform .15s;
 }
+
+.food-row-delete:active { transform: scale(.9); }
 
 .meal-add {
   width: 100%;
@@ -481,6 +509,9 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* НАВИГАЦИЯ ДАТ */
@@ -515,6 +546,7 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 1;
 }
 
 /* ПОИСК И СПИСКИ */
@@ -552,14 +584,23 @@ h3 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
 .item-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 7px;
   margin-top: 12px;
 }
 
-.item-actions button { min-height: 34px; }
+.item-actions .small-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
 
-.small-button.add-product,
-.small-button.add-recipe {
+.item-actions .small-button.delete-product,
+.item-actions .small-button.delete-recipe,
+.item-actions .small-button.add-product,
+.item-actions .small-button.add-recipe {
   width: 34px;
   min-width: 34px;
   height: 34px;
