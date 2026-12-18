@@ -539,19 +539,19 @@ function showMealGoalDialog(mealId) {
       </div>
 
       <label>Калории, ккал
-        <input name="kcal" type="number" min="0" step="1"
+        <input name="kcal" type="number" inputmode="decimal" min="0" step="1"
           value="${number(old.kcal)}">
       </label>
       <label>Белки, г
-        <input name="protein" type="number" min="0" step="0.1"
+        <input name="protein" type="number" inputmode="decimal" min="0" step="0.1"
           value="${number(old.protein)}">
       </label>
       <label>Жиры, г
-        <input name="fat" type="number" min="0" step="0.1"
+        <input name="fat" type="number" inputmode="decimal" min="0" step="0.1"
           value="${number(old.fat)}">
       </label>
       <label>Углеводы, г
-        <input name="carbs" type="number" min="0" step="0.1"
+        <input name="carbs" type="number" inputmode="decimal" min="0" step="0.1"
           value="${number(old.carbs)}">
       </label>
 
@@ -738,7 +738,7 @@ async function createIngredientRow(productId = '', grams = '') {
     <select class="ingredient-product" aria-label="Продукт">
       <option value="">Выбери продукт</option>
     </select>
-    <input class="ingredient-grams" type="number"
+    <input class="ingredient-grams" type="number" inputmode="decimal"
       min="0.1" step="0.1" placeholder="Граммы" value="${escapeHTML(grams)}">
     <button class="small-button remove-ingredient"
       type="button" aria-label="Удалить ингредиент">×</button>
