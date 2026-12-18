@@ -27,6 +27,9 @@ let toastTimer = null;
 let selectedStatsPeriod = 7;
 let recipePreviewRevision = 0;
 
+let productsFilter = 'all';
+let recipesFilter = 'all';
+
 const MEALS = [
   { id: 'breakfast', name: 'Завтрак' },
   { id: 'lunch', name: 'Обед' },
@@ -589,8 +592,14 @@ async function renderProducts() {
   const products = await getAll(STORES.products);
 
   const filtered = products
-    .filter(item => String(item.name || '').toLowerCase().includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    .filter(item => {
+      if (productsFilter === 'fav' && !item.favorite) return false;
+      return String(item.name || '').toLowerCase().includes(query);
+    })
+    .sort((a, b) => {
+      if (!!b.favorite !== !!a.favorite) return b.favorite ? 1 : -1;
+      return a.name.localeCompare(b.name, 'ru');
+    });
 
   $('productsEmpty')?.classList.toggle('hidden', filtered.length > 0);
 
@@ -705,8 +714,14 @@ async function renderRecipes() {
   const recipes = await getAll(STORES.recipes);
 
   const filtered = recipes
-    .filter(item => String(item.name || '').toLowerCase().includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    .filter(item => {
+      if (recipesFilter === 'fav' && !item.favorite) return false;
+      return String(item.name || '').toLowerCase().includes(query);
+    })
+    .sort((a, b) => {
+      if (!!b.favorite !== !!a.favorite) return b.favorite ? 1 : -1;
+      return a.name.localeCompare(b.name, 'ru');
+    });
 
   $('recipesEmpty')?.classList.toggle('hidden', filtered.length > 0);
 
@@ -720,6 +735,10 @@ async function renderRecipes() {
         </small>
       </div>
       <div class="item-actions">
+        <button class="small-button favourite-button"
+          data-favourite-recipe="${recipe.id}" type="button">
+          ${recipe.favorite ? '★' : '☆'}
+        </button>
         <button class="small-button edit-recipe"
           data-edit-recipe="${escapeHTML(recipe.id)}" type="button">Изменить</button>
         <button class="small-button delete-recipe"
@@ -847,6 +866,12 @@ async function saveRecipeFromForm(event) {
     return;
   }
 
+  let favorite = false;
+  if (editingRecipeId) {
+    const old = await getOne(STORES.recipes, editingRecipeId);
+    favorite = old?.favorite || false;
+  }
+
   const recipe = {
     id: editingRecipeId || uid(),
     name,
@@ -859,6 +884,7 @@ async function saveRecipeFromForm(event) {
       fat: round(total.fat * 100 / cookedWeight, 4),
       carbs: round(total.carbs * 100 / cookedWeight, 4)
     },
+    favorite,
     updatedAt: new Date().toISOString()
   };
 
@@ -895,6 +921,16 @@ async function editRecipe(id) {
   await updateRecipePreview();
 }
 
+async function toggleFavoriteRecipe(id) {
+  const recipe = await getOne(STORES.recipes, id);
+  if (!recipe) return;
+
+  recipe.favorite = !recipe.favorite;
+  await put(STORES.recipes, recipe);
+  await renderRecipes();
+  await renderFoodPicker();
+}
+
 async function deleteRecipe(id) {
   if (!confirm('Удалить рецепт из базы? Старые записи дневника сохранят свои КБЖУ.')) return;
 
@@ -925,9 +961,12 @@ async function renderFoodPicker() {
     ? await getAll(STORES.products)
     : await getAll(STORES.recipes);
 
-  const filtered = items.filter(item =>
-    item.name.toLowerCase().includes(query)
-  );
+  const filtered = items
+    .filter(item => item.name.toLowerCase().includes(query))
+    .sort((a, b) => {
+      if (!!b.favorite !== !!a.favorite) return b.favorite ? 1 : -1;
+      return a.name.localeCompare(b.name, 'ru');
+    });
 
   container.innerHTML = filtered.map(item => {
     const nutrition = selectedFoodType === 'product'
@@ -1362,6 +1401,20 @@ function bindEvents() {
   $('productForm')?.addEventListener('submit', saveProductFromForm);
   $('productSearch')?.addEventListener('input', renderProducts);
 
+  $('allProductsBtn')?.addEventListener('click', () => {
+    productsFilter = 'all';
+    $('allProductsBtn')?.classList.add('active');
+    $('favProductsBtn')?.classList.remove('active');
+    renderProducts();
+  });
+
+  $('favProductsBtn')?.addEventListener('click', () => {
+    productsFilter = 'fav';
+    $('favProductsBtn')?.classList.add('active');
+    $('allProductsBtn')?.classList.remove('active');
+    renderProducts();
+  });
+
   $('createRecipeBtn')?.addEventListener('click', async () => {
     editingRecipeId = null;
     const recipeTitle = $('recipeDialog')?.querySelector('.modal-heading h2');
@@ -1376,6 +1429,20 @@ function bindEvents() {
   $('addIngredientBtn')?.addEventListener('click', () => createIngredientRow());
   $('inputCookedWeight')?.addEventListener('input', updateRecipePreview);
   $('recipeSearch')?.addEventListener('input', renderRecipes);
+
+  $('allRecipesBtn')?.addEventListener('click', () => {
+    recipesFilter = 'all';
+    $('allRecipesBtn')?.classList.add('active');
+    $('favRecipesBtn')?.classList.remove('active');
+    renderRecipes();
+  });
+
+  $('favRecipesBtn')?.addEventListener('click', () => {
+    recipesFilter = 'fav';
+    $('favRecipesBtn')?.classList.add('active');
+    $('allRecipesBtn')?.classList.remove('active');
+    renderRecipes();
+  });
 
   $('sumIngredientsBtn')?.addEventListener('click', () => {
     const rows = [...$('recipeIngredients').querySelectorAll('.recipe-ingredient-row')];
@@ -1529,6 +1596,10 @@ function bindEvents() {
 
     if (target.dataset.editRecipe) {
       editRecipe(target.dataset.editRecipe);
+    }
+
+    if (target.dataset.favouriteRecipe) {
+      toggleFavoriteRecipe(target.dataset.favouriteRecipe);
     }
 
     if (target.dataset.deleteRecipe) {
