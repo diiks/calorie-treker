@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'calorie-tracker-v7';
+const CACHE_NAME = 'calorie-tracker-v8';
 const APP_FILES = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './bg.jpg',
