@@ -1377,6 +1377,20 @@ function bindEvents() {
   $('inputCookedWeight')?.addEventListener('input', updateRecipePreview);
   $('recipeSearch')?.addEventListener('input', renderRecipes);
 
+  $('sumIngredientsBtn')?.addEventListener('click', () => {
+    const rows = [...$('recipeIngredients').querySelectorAll('.recipe-ingredient-row')];
+    let totalGrams = 0;
+    rows.forEach(row => {
+      totalGrams += number(row.querySelector('.ingredient-grams').value);
+    });
+    if (totalGrams <= 0) {
+      showToast('Добавь ингредиенты с весом');
+      return;
+    }
+    setValue('inputCookedWeight', round(totalGrams, 1));
+    updateRecipePreview();
+  });
+
   $('addWeightBtn')?.addEventListener('click', () => {
     $('weightForm')?.reset();
     setValue('weightEntryDate', currentDate);
